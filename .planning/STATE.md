@@ -5,10 +5,10 @@ milestone_name: 侧栏折叠状态持久化
 current_phase: 8
 status: completed
 stopped_at: Phase 8 complete — all phases complete
-last_updated: "2026-11-30T16:37:00.585Z"
+last_updated: "2026-11-30T16:57:28.903Z"
 last_activity: 2026-12-01
-last_activity_desc: "Completed quick task 261130-onz: workspace sidebar session rows refresh on prompt and run end"
-state_head: 112657e190c3e6794c75ccb111c949f40f0dace4
+last_activity_desc: Phase 8 complete
+state_head: 1d397edc9a9a50c43dca2aacc69ef11ca779b150
 progress:
   total_phases: 1
   completed_phases: 1
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-11-22, v2.3 启动)
 Phase: 8
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-12-01 — Completed quick task 261130-onz: workspace sidebar session rows refresh on prompt and run end
+Last activity: 2026-12-01 — Phase 8 complete
 
 
 ## Performance Metrics
