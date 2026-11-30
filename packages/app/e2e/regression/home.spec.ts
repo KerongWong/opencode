@@ -11,11 +11,12 @@ import {
   session,
   sessionHref,
   T0,
+  tabKey,
 } from "../utils/app"
 import { mockOpenCodeServer, mockServers } from "../utils/mock-server"
 import { fixture, mockStressTimeline } from "../utils/session-fixture"
 import { mockRemoteServer, mockWorkspace, newSessionLocation } from "../utils/workspace"
-import { APP_READY_TIMEOUT, expectAppVisible } from "../utils/waits"
+import { APP_READY_TIMEOUT, expectAppVisible, expectSessionTitle } from "../utils/waits"
 
 test.use({ serviceWorkers: "block" })
 
