@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import type { OpenCodeEvent } from "@opencode/client/promise"
 import { createRoot } from "solid-js"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCtx } from "@/runtime/server/runtime"
@@ -161,6 +162,7 @@ function setup() {
   const listCalls: string[] = []
   const fileCalls: string[] = []
   const spellings: [string, string][] = []
+  const handlers = new Map<string, Set<(event: OpenCodeEvent) => void>>()
 
   const state = {
     sessions,
@@ -172,7 +174,17 @@ function setup() {
   }
 
   const ctx = {
-    data: {},
+    data: {
+      on(type: string, handler: (event: never) => void) {
+        const set = handlers.get(type) ?? new Set()
+        // SAFETY: this test emitter mirrors the SDK event API; handlers run only for their own event type.
+        const erased = handler as (event: OpenCodeEvent) => void
+        set.add(erased)
+        handlers.set(type, set)
+
+        return () => set.delete(erased)
+      },
+    },
     sdk: {
       connection: { status: () => "connected" },
       api: {
@@ -198,6 +210,12 @@ function setup() {
 
   return {
     state,
+    emit(type: OpenCodeEvent["type"], data: { sessionID: string; reason?: string }) {
+      // SAFETY: `emit` is only called with the payload for `type`, as the SDK's per-type handlers expect.
+      const event = { id: "evt_test", type, created: Date.now(), data } as OpenCodeEvent
+
+      handlers.get(type)?.forEach((handler) => handler(event))
+    },
     mount(entries: WorkspaceEntry[]) {
       let api!: ReturnType<typeof createWorkspaceSessions>
 
@@ -290,6 +308,36 @@ describe("createWorkspaceSessions", () => {
     await tick()
 
     expect(fixture.state.listCalls).toEqual(["d:/code/app"])
+    dispose()
+  })
+
+  test("reads a row again on an admitted prompt and a finished run, so its age and order follow the server", async () => {
+    const fixture = setup()
+    fixture.state.sessions = [session("ses_old", "D:/code/app"), session("ses_one", "D:/code/app")]
+    const { api, dispose } = fixture.mount([app])
+
+    api.load()
+    await tick()
+
+    fixture.state.listCalls.length = 0
+    fixture.state.sessions = [session("ses_one", "D:/code/app"), session("ses_old", "D:/code/app")]
+
+    fixture.emit("session.inbox.enqueued", { sessionID: "ses_one" })
+    await tick()
+
+    expect(fixture.state.listCalls).toEqual(["D:/code/app"])
+    expect(api.rows()["d:/code/app"]?.sessions.map((item) => item.id)).toEqual(["ses_one", "ses_old"])
+
+    fixture.state.listCalls.length = 0
+    fixture.emit("session.execution.interrupted", { sessionID: "ses_one", reason: "shutdown" })
+    await tick()
+
+    expect(fixture.state.listCalls).toEqual([])
+
+    fixture.emit("session.execution.succeeded", { sessionID: "ses_one" })
+    await tick()
+
+    expect(fixture.state.listCalls).toEqual(["D:/code/app"])
     dispose()
   })
 })

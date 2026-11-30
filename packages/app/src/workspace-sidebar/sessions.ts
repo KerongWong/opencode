@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@opencode/client/promise"
+import type { OpenCodeEvent, SessionInfo } from "@opencode/client/promise"
 import { createEffect, on, onCleanup, untrack, type Accessor } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import type { ServerConnection } from "@/runtime/server/registry"
@@ -183,6 +183,16 @@ export function requiredRowWatermark<T extends { id: string }>(
 }
 
 const SESSION_LIST_LIMIT = 50
+
+// The server advances `time_updated` when a prompt is admitted and while its run executes. Reading the row at
+// admission and at the run's end keeps its age and its place following the server. Step-level events are left
+// out: the admitted prompt is already recent while the run works, and the end read settles the final time.
+const SESSION_ACTIVITY_EVENTS = [
+  "session.inbox.enqueued",
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+] as const satisfies OpenCodeEvent["type"][]
 
 /**
  * Owns every read the sidebar makes: one `session.list({ directory })` per visible row, one
@@ -444,6 +454,17 @@ export function createWorkspaceSessions(input: {
         if (key !== undefined) renameSession(key, event.data.sessionID, event.data.title)
       }),
     )
+    for (const type of SESSION_ACTIVITY_EVENTS)
+      onCleanup(
+        ctx.data.on(type, (event) => {
+          // Shutdown interruptions do not advance the server's time, so a read would change nothing.
+          if (event.type === "session.execution.interrupted" && event.data.reason === "shutdown") return
+
+          const key = sessionRows.get(event.data.sessionID)
+
+          if (key !== undefined) schedule(key)
+        }),
+      )
   })
 
   // A reconnect reloads every visible row, which also re-probes directories the user may have
