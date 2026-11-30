@@ -5,10 +5,10 @@ milestone_name: 侧栏折叠状态持久化
 current_phase: 8
 status: completed
 stopped_at: Phase 8 complete — all phases complete
-last_updated: "2026-11-22T04:41:36.109Z"
-last_activity: 2026-11-22
-last_activity_desc: Phase 8 complete
-state_head: 29af99f59c1f245af1b2ab3e04f60496a69b3b86
+last_updated: "2026-11-30T16:37:00.585Z"
+last_activity: 2026-12-01
+last_activity_desc: "Completed quick task 261130-onz: workspace sidebar session rows refresh on prompt and run end"
+state_head: 112657e190c3e6794c75ccb111c949f40f0dace4
 progress:
   total_phases: 1
   completed_phases: 1
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-11-22, v2.3 启动)
 Phase: 8
 Plan: Not started
 Status: All phases complete
-Last activity: 2026-11-22 — Phase 8 complete
+Last activity: 2026-12-01 — Completed quick task 261130-onz: workspace sidebar session rows refresh on prompt and run end
 
 
 ## Performance Metrics
@@ -114,6 +114,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 181118-qsc | 请求队列慢分类补全：/api/location + /api/file 归类 slow，修复 Add-folder 草稿发送被慢请求堵死（根因见 todos/completed/add-open-draft-hang.md） | 2026-11-18 | a3f18c8d5f | [20261118-queue-slow-class](./quick/20261118-queue-slow-class/) |
+| 261130-onz | workspace sidebar session rows refresh on prompt and run end | 2026-12-01 | 112657e190 | [261130-onz-workspace-sidebar-session-rows-refresh-o](./quick/261130-onz-workspace-sidebar-session-rows-refresh-o/) |
 
 ## Deferred Items
 
