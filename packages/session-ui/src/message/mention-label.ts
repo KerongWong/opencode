@@ -17,17 +17,21 @@ export function mentionLabels(paths: readonly { readonly path: string }[]): Read
 
     return { path: entry.path, parts: (trimmed && !/^[A-Za-z]:$/.test(trimmed) ? trimmed : entry.path).split(/([\\/])/) }
   })
+
   const suffix = (parts: readonly string[], count: number): string => parts.slice(-(2 * count - 1)).join("")
   const labels = new Map<string, string>()
 
   for (const row of rows) {
     const basename = getFilename(row.path)
     const peers = rows.filter((other) => other !== row && getFilename(other.path) === basename)
+
     if (peers.length === 0) {
       labels.set(row.path, basename)
       continue
     }
+
     let count = 1
+
     // A root path (`/`, `C:\`) ends in an empty segment; grow past it.
     while (2 * count - 1 < row.parts.length && (suffix(row.parts, count) === "" || peers.some((peer) => suffix(peer.parts, count) === suffix(row.parts, count)))) count++
     labels.set(row.path, suffix(row.parts, count))

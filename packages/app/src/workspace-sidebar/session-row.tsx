@@ -47,9 +47,11 @@ export function rowSessionStatus(input: {
 }): SessionRowStatus {
   const sessionID = input.session.id
   const requests = sessionRequests(input.serverCtx, sessionID, true, input.autoApprove)
+
   const busy = [...new Set([sessionID, ...input.serverCtx.data.session.family(sessionID)])].some((id) =>
     sessionBusy(input.serverCtx.data, id),
   )
+
   const unread = !input.active && input.serverCtx.notification.session.unread(sessionID, input.session)
   const failed = (input.serverCtx.data.session.get(sessionID) ?? input.session)?.outcome === "failed"
 

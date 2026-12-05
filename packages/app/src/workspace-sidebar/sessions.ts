@@ -454,6 +454,7 @@ export function createWorkspaceSessions(input: {
         if (key !== undefined) renameSession(key, event.data.sessionID, event.data.title)
       }),
     )
+
     for (const type of SESSION_ACTIVITY_EVENTS)
       onCleanup(
         ctx.data.on(type, (event) => {

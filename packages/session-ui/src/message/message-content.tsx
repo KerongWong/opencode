@@ -58,6 +58,7 @@ import type {
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
 import { agentLabel } from "./agent-label"
 import { mentionLabels } from "./mention-label"
+import { relativeAge, useNow } from "./relative-time"
 import { isInterruptedError } from "../timeline/turn-phase-machine"
 import { attached, typeLabel } from "../components/message-file"
 import { resolveAttachmentMediaTarget } from "./attachment-media-machine"
@@ -88,7 +89,7 @@ import {
 } from "./paced-text-machine"
 import { createCopyFeedback, writeClipboard } from "../components/copy"
 
-type MetaItem = { label: string; variant?: boolean }
+type MetaItem = { label: string; variant?: boolean; tooltip?: () => JSX.Element }
 
 // The variant follows the model name without a separator, so the model leads.
 function modelItems(data: ReturnType<typeof useData>, model: SessionMessageAssistant["model"]): MetaItem[] {
@@ -112,16 +113,54 @@ function MetaItems(props: { items: MetaItem[]; slot: "user-message" | "text-part
               {"\u00B7"}
             </span>
           </Show>
-          <span
-            data-slot={`${props.slot}-meta-item`}
-            data-variant={item.variant ? "" : undefined}
-            dir={props.slot === "text-part" ? "auto" : undefined}
-          >
-            {item.label}
-          </span>
+          <Tooltip appearance="compact" inactive={!item.tooltip} value={item.tooltip?.()} placement="top" gutter={4}>
+            <span
+              data-slot={`${props.slot}-meta-item`}
+              data-variant={item.variant ? "" : undefined}
+              dir={props.slot === "text-part" ? "auto" : undefined}
+            >
+              {item.label}
+            </span>
+          </Tooltip>
         </>
       )}
     </For>
+  )
+}
+
+function SentTimeTooltip(props: { timestamp: number }) {
+  const i18n = useI18n()
+  const now = useNow()
+
+  const relative = createMemo(() => {
+    const age = relativeAge(props.timestamp, now())
+
+    if (age.unit === "now") return i18n.t("ui.message.time.justNow")
+
+    return new Intl.RelativeTimeFormat(i18n.locale(), { numeric: "always" }).format(-age.count, age.unit)
+  })
+
+  const absolute = createMemo(() =>
+    new Intl.DateTimeFormat(i18n.locale(), {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short",
+    }).format(props.timestamp),
+  )
+
+  return (
+    <>
+      <span>{relative()}</span>
+      <span data-slot="text-part-time-tooltip-muted" aria-hidden="true">
+        {"\u00B7"}
+      </span>
+      <time data-slot="text-part-time-tooltip-muted" dateTime={new Date(props.timestamp).toISOString()}>
+        {absolute()}
+      </time>
+    </>
   )
 }
 
@@ -749,6 +788,7 @@ function CurrentHighlightedText(props: { text: string; files: PromptAttachment[]
   const labels = createMemo(() =>
     mentionLabels(props.files.flatMap((file) => (file.mention ? [{ path: file.mention.text.slice(1) }] : []))),
   )
+
   const segments = createMemo(() => {
     const references = [
       ...props.files.flatMap((file) =>
@@ -1126,12 +1166,29 @@ export function AssistantTextContent(props: {
   // Mobile omits the per-response agent and model; see CurrentUserMessageDisplay.
   const mobile = createMediaQuery("(max-width: 767px)")
 
-  const meta = createMemo<MetaItem[]>(() => [
-    ...(mobile() ? [] : labels()),
-    ...[duration(), interrupted() ? i18n.t("ui.message.interrupted") : ""].flatMap((label) =>
-      label ? [{ label }] : [],
-    ),
-  ])
+  const sentAt = createMemo(() => {
+    const at = props.message.time.completed ?? props.message.time.created
+
+    return Number.isFinite(at) ? at : undefined
+  })
+
+  const meta = createMemo<MetaItem[]>(() => {
+    const dur = duration()
+    const at = sentAt()
+
+    return [
+      ...(mobile() ? [] : labels()),
+      ...(dur
+        ? [
+            {
+              label: dur,
+              tooltip: at !== undefined ? () => <SentTimeTooltip timestamp={at} /> : undefined,
+            },
+          ]
+        : []),
+      ...(interrupted() ? [{ label: i18n.t("ui.message.interrupted") }] : []),
+    ]
+  })
 
   const speed = createMemo(() => {
     if (props.turnTokensPerSecond === undefined) return undefined
@@ -1174,7 +1231,6 @@ export function AssistantTextContent(props: {
       <div
         data-slot="text-part-copy-wrapper"
         data-keep-copy-visible={props.keepCopyVisible ? "" : undefined}
-        data-interrupted={interrupted() ? "" : undefined}
       >
         <MessageActionButton
           copied={copy.copied()}
