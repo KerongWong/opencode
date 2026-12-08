@@ -545,7 +545,7 @@ export function make(options: ClientOptions) {
         ),
       pair: (requestOptions?: RequestOptions) =>
         request<ServerPairOutput>(
-          { method: "POST", path: `/api/pair`, successStatus: 200, declaredStatuses: [400, 401], empty: false },
+          { method: "POST", path: `/api/pair`, successStatus: 200, declaredStatuses: [400, 401, 403], empty: false },
           requestOptions,
         ),
       connect: (input: ServerConnectInput, requestOptions?: RequestOptions) =>
@@ -554,7 +554,7 @@ export function make(options: ClientOptions) {
             method: "GET",
             path: `/auth/connect/${encodeURIComponent(input.code)}`,
             successStatus: 200,
-            declaredStatuses: [400, 401],
+            declaredStatuses: [400, 401, 403],
             empty: false,
           },
           requestOptions,
@@ -1835,6 +1835,7 @@ export function make(options: ClientOptions) {
                 files: input["files"],
                 entry: input["entry"],
                 provider: input["provider"],
+                visibility: input["visibility"],
                 sessionID: input["sessionID"],
               },
               successStatus: 200,

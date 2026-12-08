@@ -1,7 +1,10 @@
 import { isAttachment } from "../prompt-parts"
 import type { ComposerPrompt } from "../types"
 
-type ComposerMentionPart = Extract<ComposerPrompt[number], { type: "file" | "agent" | "skill" | "session" }>
+type ComposerMentionPart = Extract<
+  ComposerPrompt[number],
+  { type: "file" | "agent" | "skill" | "session" | "attachment" }
+>
 
 /**
  * The part each rendered pill stands for. A file pill shows a shortened label while its part keeps the full
@@ -154,6 +157,14 @@ function matchMention(element: HTMLElement, prompt: ComposerPrompt) {
   if (part.type === "agent" && element.dataset.name !== part.name) return false
 
   if (part.type === "skill" && (element.dataset.id !== part.id || element.dataset.name !== part.name)) return false
+
+  if (
+    part.type === "attachment" &&
+    (element.dataset.attachmentId !== part.attachmentID ||
+      element.dataset.filename !== part.filename ||
+      element.dataset.mime !== part.mime)
+  )
+    return false
 
   if (
     part.type === "file" &&
