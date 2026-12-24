@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: Registry 核心边界与真实持久化关口
 status: executing
-stopped_at: Completed 01-03-PLAN.md
-last_updated: "2026-12-24T12:29:49.616Z"
+stopped_at: Completed 01-02-PLAN.md
+last_updated: "2026-12-24T13:38:20.895Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 1 execution started
-state_head: b98e7691a7c331fab2c08fa648c87a82509563f3
+state_head: 0a57be9b0c2733ad940468a1a302c65bdfc68f38
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 4
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 1 (Registry 核心边界与真实持久化关口) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 1 execution started
 
@@ -58,6 +58,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 01 P01 | 42 min | 2 tasks | 2 files |
 | Phase 1 P3 | 5 min | 3 tasks | 1 files |
+| Phase 01 P02 | 36 min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -74,6 +75,9 @@ Recent decisions affecting current work:
 - [Phase 1]: 隔离环境使用用户 profile 之外的中性 RUNE_DIRS_ROOT scratch 路径，SQLite 检查用 hex(key) 辨认 SCOPE_SEPARATOR NUL 分隔
 - [Phase 1]: 涉及滚动的验收须先临时登记 N 条中性目录使 workspaces-list 溢出；无重复检查覆盖全部 2 + N 条登记目录
 - [Phase 1]: REG-04/REG-07 观察表在人工验收确认前保持待人工验收填写，不得以占位或 Story/构建证据充当通过
+- [Phase 01]: no-op 与孤立 expanded key 语义由独立阶段决策记录承载，原行为基线 workspace-registry-v2.md 保持不变
+- [Phase 01]: 阶段 1 状态校正为实现已落地；真实持久化验收待补（立即关口），真实宿主证据待 01-live-persistence-baseline.md 人工验收
+- [Phase 01]: 证据矩阵显式区分模型/Story 证据、构建/检查证据、真实宿主证据且不得互相升级；无匹配目录移除触发器按实际实现记为 g
 
 ### Pending Todos
 
@@ -97,6 +101,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T12:29:48.866Z
-Stopped at: Completed 01-03-PLAN.md
+Last session: 2026-12-24T13:38:20.213Z
+Stopped at: Completed 01-02-PLAN.md
 Resume file: None

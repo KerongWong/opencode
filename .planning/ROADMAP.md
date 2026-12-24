@@ -32,7 +32,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. 通过真实 native 桌面宿主现有阶段 2 入口完成登记、重复登记、重命名、移除恢复、拖拽排序与滚动后完全退出重启，标题、原顺序/恢复顺序、排序结果与滚动位置保持且无重复记录。
   4. 真实 Web 宿主执行同一组操作后重载/重开页面可从 localStorage 恢复；两个真实 server scope 切换后各自文档互不共享并各自恢复；无变化操作不产生真实存储写入。
   5. 现有构建、clippy、Web 检查与 Story 记录保留其原始证据等级，不被升级为重启/持久化证明。
-**Plans**: 2/4 plans executed
+**Plans**: 3/4 plans executed
 Plans:
 **Wave 1**
 - [x] 01-01-PLAN.md — 修正 remove 严格 no-op 语义与 Story No-op guard 可观察性
@@ -41,7 +41,7 @@ Plans:
 - [x] 01-03-PLAN.md — Native 真实宿主 SQLite 重启与无变化不写基线记录
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 01-02-PLAN.md — 独立 no-op 决策记录与阶段文档证据等级校正
+- [x] 01-02-PLAN.md — 独立 no-op 决策记录与阶段文档证据等级校正
 - [ ] 01-04-PLAN.md — Web 恢复、无变化不写与两端 server scope 隔离基线记录
 
 ### Phase 2: 会话投影、事件与行状态
@@ -118,7 +118,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Registry 核心边界与真实持久化关口 | 2/4 | In Progress | - |
+| 1. Registry 核心边界与真实持久化关口 | 3/4 | In Progress | - |
 | 2. 会话投影、事件与行状态 | 0/TBD | Not started | - |
 | 3. 添加目录后自动打开 | 0/TBD | Not started | - |
 | 4. 水位线与折叠持久化 | 0/TBD | Not started | - |
