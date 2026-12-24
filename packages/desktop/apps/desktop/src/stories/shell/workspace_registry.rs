@@ -40,6 +40,24 @@ const KEYS: &[Trigger] = &[
         let changed = opencode_feature_workspace_registry::remove(s, &dir);
         LAST_CHANGED.set(Some(changed));
     }),
+    Trigger::key('t', "Repeat removal of the removed row", |s, _| {
+        let dir = normalized(s, "beta");
+        let changed = opencode_feature_workspace_registry::remove(s, &dir);
+        LAST_CHANGED.set(Some(changed));
+    }),
+    Trigger::key('b', "Remove an unregistrable path", |s, _| {
+        let changed = ["", "   ", "relative/path"]
+            .into_iter()
+            .fold(false, |changed, directory| {
+                opencode_feature_workspace_registry::remove(s, directory) || changed
+            });
+        LAST_CHANGED.set(Some(changed));
+    }),
+    Trigger::key('g', "Remove an unregistered directory", |s, _| {
+        let dir = normalized(s, "gamma");
+        let changed = opencode_feature_workspace_registry::remove(s, &dir);
+        LAST_CHANGED.set(Some(changed));
+    }),
     Trigger::key('u', "Restore the removed directory", |s, _| {
         let dir = sample(s, "beta");
         opencode_feature_workspace_registry::register(s, &dir);
