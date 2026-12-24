@@ -12,10 +12,10 @@ Requirements for the current milestone. Each maps to exactly one roadmap phase.
 - [x] **REG-01**: Registry 数据模型与纯变更逻辑保留在独立 `opencode-feature-workspace-registry` 边界内，经薄 host adapter、`ServerScope` 与 `StoragePort` 接入；不修改官方项目状态机
 - [x] **REG-02**: 只有对存在的可见记录执行首次有效移除时，才设置 `removedAt`、清理该目录的 `expanded` key、报告 changed 并写入；重复移除已移除记录、不可登记路径（空/纯空白/相对路径）和无匹配记录（即使存在孤立 `expanded` key）全部完全 no-op，不修改时间戳或 key、不返回 changed、不写存储
 - [x] **REG-03**: 阶段 1、阶段 2 文档与任务索引的状态准确区分模型/Story 证据、构建/检查证据与真实宿主证据，并把 no-op 语义决策记录到独立阶段决策记录
-- [x] **REG-04**: 通过真实 native 桌面宿主使用现有阶段 2 入口（Add local folder、重命名、移除/重新登记、拖拽排序、滚动）完成操作后完全退出并重启，标题、原顺序/恢复顺序、排序结果与滚动位置保持且不出现重复记录
-- [x] **REG-05**: 通过真实 Web 宿主执行同一组操作并重载/重开页面，`workspace-registry.v1` 文档与界面状态从 localStorage 恢复
-- [x] **REG-06**: 在两个真实 server scope 下分别执行阶段 2 写入并来回切换，各 scope 只读写自己的 Registry 文档，记录/标题/顺序/滚动位置互不共享，切回后各自恢复
-- [x] **REG-07**: 在真实宿主上执行无变化操作（重复登记可见目录、空或未变化重命名、未改变顺序的拖拽、未改变值的滚动提交）确认不产生真实存储写入
+- [ ] **REG-04**: 通过真实 native 桌面宿主使用现有阶段 2 入口（Add local folder、重命名、移除/重新登记、拖拽排序、滚动）完成操作后完全退出并重启，标题、原顺序/恢复顺序、排序结果与滚动位置保持且不出现重复记录
+- [ ] **REG-05**: 通过真实 Web 宿主执行同一组操作并重载/重开页面，`workspace-registry.v1` 文档与界面状态从 localStorage 恢复
+- [ ] **REG-06**: 在两个真实 server scope 下分别执行阶段 2 写入并来回切换，各 scope 只读写自己的 Registry 文档，记录/标题/顺序/滚动位置互不共享，切回后各自恢复
+- [ ] **REG-07**: 在真实宿主上执行无变化操作（重复登记可见目录、空或未变化重命名、未改变顺序的拖拽、未改变值的滚动提交）确认不产生真实存储写入
 
 ### 会话投影、事件与行状态 (PROJ)
 
@@ -100,10 +100,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REG-01 | Phase 1 | Complete |
 | REG-02 | Phase 1 | Complete |
 | REG-03 | Phase 1 | Complete |
-| REG-04 | Phase 1 | Complete |
-| REG-05 | Phase 1 | Complete |
-| REG-06 | Phase 1 | Complete |
-| REG-07 | Phase 1 | Complete |
+| REG-04 | Phase 1 | Pending |
+| REG-05 | Phase 1 | Pending |
+| REG-06 | Phase 1 | Pending |
+| REG-07 | Phase 1 | Pending |
 | PROJ-01 | Phase 2 | Pending |
 | PROJ-02 | Phase 2 | Pending |
 | PROJ-03 | Phase 2 | Pending |
