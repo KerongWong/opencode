@@ -3,16 +3,16 @@ gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: Registry 核心边界与真实持久化关口
 status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-12-24T12:18:22.554Z"
+stopped_at: Completed 01-03-PLAN.md
+last_updated: "2026-12-24T12:29:49.616Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 1 execution started
-state_head: 8eb0cc94a75f6aeaa801c60ccdf1aa546cfacb7b
+state_head: b98e7691a7c331fab2c08fa648c87a82509563f3
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 ## Current Position
 
 Phase: 1 (Registry 核心边界与真实持久化关口) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Status: Ready to execute
 Last activity: 2026-12-24 — Phase 1 execution started
 
@@ -57,6 +57,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 42 min | 2 tasks | 2 files |
+| Phase 1 P3 | 5 min | 3 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -69,6 +70,10 @@ Recent decisions affecting current work:
 - [Phase 1]: 主规格冲突（移除 no-op vs 清理孤立 `expanded` key）暂按“仅首次有效移除写入；其余完全 no-op”处理，待用户最终确认。
 - [Phase 01]: remove 按 registrable → find → removed_at 顺序早退；仅首次有效移除写入 removedAt、删除自身 expanded key 并返回 true；孤立 key 不清理
 - [Phase 01]: Story No-op guard 的 Remove an unregistered directory 触发器改用 g 键（Rune playground 保留 j/k 给故事导航）
+- [Phase 1]: 基线记录仅承载真实宿主证据（待人工验收填写），不升级既有模型/Story 与构建/检查证据
+- [Phase 1]: 隔离环境使用用户 profile 之外的中性 RUNE_DIRS_ROOT scratch 路径，SQLite 检查用 hex(key) 辨认 SCOPE_SEPARATOR NUL 分隔
+- [Phase 1]: 涉及滚动的验收须先临时登记 N 条中性目录使 workspaces-list 溢出；无重复检查覆盖全部 2 + N 条登记目录
+- [Phase 1]: REG-04/REG-07 观察表在人工验收确认前保持待人工验收填写，不得以占位或 Story/构建证据充当通过
 
 ### Pending Todos
 
@@ -92,6 +97,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T12:18:21.741Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-12-24T12:29:48.866Z
+Stopped at: Completed 01-03-PLAN.md
 Resume file: None
