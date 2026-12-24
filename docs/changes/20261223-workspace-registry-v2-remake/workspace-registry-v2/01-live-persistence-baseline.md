@@ -11,7 +11,7 @@
 
 - 真实宿主验收优先使用隔离的 `RUNE_DIRS_ROOT` scratch 根启动；scratch 根与登记的测试目录必须位于用户个人 profile 之外的中性路径，例如 `D:\rune-verify\scratch` 与 `D:\rune-verify\folder-a`、`D:\rune-verify\folder-b`。
 - 禁止使用 `C:\Users\<name>`、`%USERPROFILE%` 或任何含用户名的路径作为 scratch 根或登记目录；避免触碰用户真实应用数据，不改写或删除用户已有文件。验收结束后的清理仅限该隔离 scratch 根。
-- debug 构建的默认数据目录名为 `rune-opencode.debug`；设置 `RUNE_DIRS_ROOT` 后以实际 `dirs::data()` 解析结果为准。记录数据库路径时只写相对于 `RUNE_DIRS_ROOT` 的路径（如 `<RUNE_DIRS_ROOT>/data/opencode.sqlite`），或脱敏 profile 前缀；不得写入个人绝对路径、用户名、hostname、真实 session ID 或凭据。
+- debug 构建的默认数据目录名为 `rune-opencode.debug`；设置 `RUNE_DIRS_ROOT` 后应用目录名固定为 `rune-opencode`，不再附加 `.debug` 后缀，以实际 `dirs::data()` 解析结果为准。记录数据库路径时只写相对于 `RUNE_DIRS_ROOT` 的路径（如 `<RUNE_DIRS_ROOT>/data/rune-opencode/opencode.sqlite`），或脱敏 profile 前缀；不得写入个人绝对路径、用户名、hostname、真实 session ID 或凭据。
 - native 数据库为 `<data>/opencode.sqlite`。
 
 ### Native SQLite 存储检查
@@ -83,7 +83,7 @@ WHERE name = 'opencode.global.dat';
 | 可滚动方案与视口 | 待人工验收填写 |
 | 临时登记目录数量 N | 待人工验收填写 |
 | 临时目录名单 | 待人工验收填写（如 `scroll-01` … `scroll-N`） |
-| 数据库路径（相对 `RUNE_DIRS_ROOT` 或脱敏） | 待人工验收填写（如 `<RUNE_DIRS_ROOT>/data/opencode.sqlite`） |
+| 数据库路径（相对 `RUNE_DIRS_ROOT` 或脱敏） | 待人工验收填写（如 `<RUNE_DIRS_ROOT>/data/rune-opencode/opencode.sqlite`） |
 | `state` 行 `hex(key)` | 待人工验收填写 |
 | `updated_at`（退出前 / 重启后） | 待人工验收填写 |
 
