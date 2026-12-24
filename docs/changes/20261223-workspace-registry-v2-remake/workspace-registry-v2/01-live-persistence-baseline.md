@@ -239,3 +239,84 @@ WHERE name = 'opencode.global.dat';
   <why_human>需要真实浏览器 Web 宿主的无变化操作与 localStorage 值前后对比；写回 coalesce 与 pagehide/visibilitychange flush 无法由 executor 自动驱动。</why_human>
 </human-check>
 ```
+
+## 真实 server scope 隔离（REG-06）
+
+**证据等级：真实宿主证据（待人工验收填写）**  
+**当前执行状态：未执行（待人工验收）**——执行本任务的 executor 无法自动驱动真实宿主完成两个 server scope 的切换与存储文档核对；下列实际观察值与 `验收状态` 须由 attended 宿主上的人工验收填写并确认。人工验收通过前 REG-06 不得计为通过。
+
+### 隔离边界与存储键
+
+- 本项必须使用两个真实 server scope：一个是 local scope（`ServerScope::LOCAL` / `"local"`，来自 sidecar 或 canonical local server），另一个是确定的非本地 server（distinct `ServerKey`，即 non-local server，下文记为 `<second-server-scope>`）。
+- 第二个 scope 优先使用独立端口的真实 server，例如单独启动 `opencode serve --port <port>` 并在客户端连接 `http://127.0.0.1:<port>`；若使用远端或 tailnet 主机，记录时脱敏为 `<second-server-scope>`，不得提交 tailnet/个人 hostname、个人绝对路径、用户名、真实 session ID 或凭据。
+- **不可使用两个 local/sidecar 端点**：`ServerScope::from_key` 将 `key.is_sidecar()` 或 canonical local 都映射为 `"local"`（`ServerScope::LOCAL`），两个 local 端点会共享同一 `"local"` scope 与同一 Registry 文档，无法证明 REG-06 的隔离。
+- `opencode-feature-workspace-registry` 的 `lib.rs::storage_key`（配合 `opencode_kit::servers::key::SCOPE_SEPARATOR = '\u{0}'`）决定存储键：
+  - local scope：native SQLite 行 `name='opencode.global.dat'`、`key='workspace-registry.v1'`；Web `localStorage` 键 `opencode.global.dat:workspace-registry.v1`；
+  - 非本地 scope：native `key='<scope>' || char(0) || 'workspace-registry.v1'`（即 NUL 分隔的 `<scope>\0workspace-registry.v1`）；Web 键 `opencode.global.dat:<scope>\u0000workspace-registry.v1`。
+- `expanded` 的跨 server 隔离随阶段 5 首个真实折叠入口核对；本阶段不新增折叠 UI 或维护入口。
+
+### 步骤
+
+1. 在用户 profile 之外的隔离 `RUNE_DIRS_ROOT` 与中性测试目录中启动真实宿主（native 或 served Web，环境与检查规范见本记录前文），并准备一个与 local 不同的真实非本地 server（distinct `ServerKey`，例如独立端口 `http://127.0.0.1:<port>` 的 `opencode serve`）。
+2. 在 local scope 下按「### 可滚动列表设置」临时登记 N_local 条中性目录（记录 N_local 与全部临时目录名单，临时行保持不动），再用 `Add local folder` 登记两个位于用户 profile 之外中性路径的目标目录，使该 scope 的列表溢出可滚动；执行阶段 2 写入（登记目标目录、重命名、移除恢复、排序、滚动到非零偏移），等待 write-behind settle 或正常退出/关闭触发 flush。
+3. 切换到非本地 server scope（distinct `ServerKey`）后，按「### 可滚动列表设置」临时登记 N_nonlocal 条中性目录（记录 N_nonlocal 与全部临时目录名单，临时行保持不动），并登记该 scope 的两个目标目录，执行目标记录重命名、移除恢复、排序与滚动到非零偏移；记录该 scope 的写入结果。
+4. 在 local 与非本地 scope 之间来回切换，核对每个 scope 只读写自己的 Registry 文档：记录、标题、顺序、非零 `scrollTop` 互不共享；切回后各自恢复自己的条目与非零 `scrollTop`，且各 scope 的全部 `2 + N` 条登记目录各自唯一无重复（local 为 `2 + N_local`，非本地为 `2 + N_nonlocal`）。
+5. 分别记录 native SQLite 两个 `state` 行（`hex(key)` 分别为 `workspace-registry.v1` 的十六进制与 `<scope>\0workspace-registry.v1`）或 Web `localStorage` 两个键（`opencode.global.dat:workspace-registry.v1` 与 `opencode.global.dat:<scope>\u0000workspace-registry.v1`）的脱敏实际观察值（键名、`scrollTop`、条目数与标题/顺序摘要）。
+6. 若当前环境缺少第二个真实非本地 server，记录为未执行并写明阻塞原因；不得用同一 local scope 或两个 local/sidecar 端点代替。
+
+### 观察配置记录（人工验收填写）
+
+| 项目 | 记录 |
+| --- | --- |
+| 真实非本地 server 来源（loopback 端口或脱敏 `<second-server-scope>`） | 待人工验收填写 |
+| local scope `ServerKey` / 存储键 | 待人工验收填写（native `workspace-registry.v1` / Web `opencode.global.dat:workspace-registry.v1`） |
+| 非本地 scope `ServerKey` / 存储键 | 待人工验收填写（`<scope>\0workspace-registry.v1` / `opencode.global.dat:<scope>\u0000workspace-registry.v1`） |
+| local 临时登记目录数量 N_local 与名单 | 待人工验收填写 |
+| 非本地 scope 临时登记目录数量 N_nonlocal 与名单 | 待人工验收填写 |
+| 环境阻塞原因（若缺少第二个真实 server） | 待人工验收填写（若无阻塞填「无」） |
+
+### 观察表
+
+| 对比项 | local scope 观察 | 非本地 scope 观察 | 是否共享 | 验收状态 | 结论 |
+| --- | --- | --- | --- | --- | --- |
+| 记录与标题（目标目录与重命名结果） | 待人工验收填写 | 待人工验收填写 | 待人工验收 | 待人工验收 | 待人工验收 |
+| 顺序与拖拽排序结果 | 待人工验收填写 | 待人工验收填写 | 待人工验收 | 待人工验收 | 待人工验收 |
+| 非零 `scrollTop` 及切换后独立恢复 | 待人工验收填写 | 待人工验收填写 | 待人工验收 | 待人工验收 | 待人工验收 |
+| 条目数与无重复性（`2 + N_local` / `2 + N_nonlocal`，各自唯一无重复） | 待人工验收填写 | 待人工验收填写 | 待人工验收 | 待人工验收 | 待人工验收 |
+| 存储键与文档（native `hex(key)` 或 Web localStorage 两键） | 待人工验收填写 | 待人工验收填写 | 待人工验收 | 待人工验收 | 待人工验收 |
+
+判定规则：逐项比较两个 scope 的观察值；任一记录、标题、顺序或 `scrollTop` 跨 scope 共享，或切换后未独立恢复，即不得按隔离通过。观察记录使用中性 scratch 目录与脱敏摘要，不包含个人绝对路径、用户名、tailnet/个人 hostname、真实 session ID 或凭据。
+
+### 人工验收
+
+```xml
+<human-check>
+  <test>准备一个与 local 不同的真实非本地 server（distinct ServerKey，非第二个 local/sidecar），在两个真实 scope 各按「### 可滚动列表设置」临时登记 N 条目录使列表溢出可滚动，再分别登记目标目录并执行重命名、移除恢复、排序、滚动到非零偏移，来回切换后分别检查 native SQLite 两个 state 行（确认各自 scrollTop > 0）或 Web localStorage 两个 scope 键的文档，并核对界面恢复。</test>
+  <expected>两个 scope 各自只读写自己的 Registry 文档；记录、标题、顺序、非零 scrollTop 互不共享；切回各 scope 后各自文档与界面恢复自身条目与非零 scrollTop，且各 scope 全部 2 + N 条登记目录无重复；观察值写入对比表并经人工验收确认后标记通过，确认前 REG-06 不计通过。</expected>
+  <why_human>需要第二个真实非本地 server 身份与 attended scope 切换；两个 local 端点会共享 local scope，无法由静态检查或 Story 代替。</why_human>
+</human-check>
+```
+
+## 验收结论
+
+**证据等级：真实宿主证据（待人工验收填写）**  
+**当前执行状态：未执行（待人工验收）**——下表汇总本基线记录各真实宿主证据章节；所有观察值与 `验收状态` 由人工验收填写并确认，人工验收确认前不得将任何需求标记为通过。本记录不升级既有 `模型/Story 证据`（`Workspaces/Registry` Story fixture 内存态）与 `构建/检查证据`（`cargo build`、`cargo clippy`、`pwsh scripts/web.ps1 -Check`、guardrails、无头 Story 运行记录）的证据等级，也不以它们填充本表。
+
+| 需求 | 证据等级 | 验收状态 | 记录位置 |
+| --- | --- | --- | --- |
+| REG-04（Native 全流程重启） | 真实宿主证据 | 待人工验收 | 本记录 `## Native 全流程重启（REG-04）` |
+| REG-05（Web 全流程恢复） | 真实宿主证据 | 待人工验收 | 本记录 `## Web 全流程恢复（REG-05）` |
+| REG-06（真实 server scope 隔离） | 真实宿主证据 | 待人工验收 | 本记录 `## 真实 server scope 隔离（REG-06）` |
+| REG-07（真实宿主无变化不写） | 真实宿主证据 | 待人工验收 | 本记录 `## Native 无变化不写（REG-07）` 与 `## Web 无变化不写（REG-07）` |
+
+说明：REG-04、REG-07（Native 侧）章节由 `01-03` 建立；REG-05、REG-06 与 REG-07（Web 侧）章节由 `01-04` 追加，四者均指向本基线记录对应章节并均为真实宿主证据。各章节未执行的观察表保持「待人工验收填写」与「待人工验收」，不得以空表、占位文案或 Story/构建检查证据充当已通过；任一需求在人工验收确认前均保持未通过状态。若某章节因缺少 served Web 构建环境或缺少第二个真实非本地 server 而未执行，按该章节记录的原因保留未执行并写明阻塞原因，不得伪造观察值，也不得以同一 local scope 或两个 local/sidecar 端点替代。
+
+### 人工验收
+
+```xml
+<human-check>
+  <test>人工阅读并核对本记录 REG-04、REG-05、REG-06、REG-07 各章节的步骤、观察表与上述验收结论表，确认每项观察值来自真实 attended 宿主并按各章节口径填写完整。</test>
+  <expected>REG-04、REG-05、REG-06、REG-07 的真实宿主证据均有人工验收确认的实际观察值；未执行项如实标注阻塞原因；本记录未升级既有模型/Story 证据与构建/检查证据等级。</expected>
+  <why_human>验收结论需人工确认观察值真实、完整且证据等级未被升级。</why_human>
+</human-check>
+```
