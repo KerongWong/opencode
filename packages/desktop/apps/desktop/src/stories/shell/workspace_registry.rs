@@ -36,7 +36,10 @@ const KEYS: &[Trigger] = &[
         opencode_feature_workspace_registry::register(s, &dir);
     }),
     Trigger::key('x', "Remove the first visible row", |s, _| {
-        let Some(dir) = first_visible(s) else { return };
+        let Some(dir) = first_visible(s) else {
+            LAST_CHANGED.set(Some(false));
+            return;
+        };
         let changed = opencode_feature_workspace_registry::remove(s, &dir);
         LAST_CHANGED.set(Some(changed));
     }),
