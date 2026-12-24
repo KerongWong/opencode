@@ -10,7 +10,7 @@
 
 | 阶段 | 文档 | 核心交付 | 依赖 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | [Registry 模型与持久化](01-registry-core.md) | 显式登记表、路径/标题规则、变更操作、容错持久化 | 无 | 已完成 |
+| 1 | [Registry 模型与持久化](01-registry-core.md) | 显式登记表、路径/标题规则、变更操作、容错持久化 | 无 | 实现完成，真实持久化验收待补 |
 | 2 | [Workspaces 导航与侧栏](02-workspaces-navigation.md) | 独立模式、行 UI、登记/移除/恢复、重命名、排序、滚动、不可用态 | 阶段 1 | 实现完成，live 验收待补 |
 | 3 | [会话投影、事件与行状态](03-session-projection.md) | 精确目录会话、行级刷新、状态/时间、预览打开 | 阶段 1、2 | 进行中 |
 | 4 | [添加目录后自动打开](04-add-open.md) | 自动展开、等待数据、打开最近会话或草稿、超时状态机 | 阶段 1～3 | 待开始 |
@@ -18,6 +18,12 @@
 | 6 | [`@` 引用短路径](06-mention-labels.md) | 最短可区分后缀、消息/composer 显示、复制与提交完整路径 | 可独立实施，建议在侧栏稳定后 | 待开始 |
 | 7 | [独立客户端修复](07-client-fixes.md) | location alias 注册表、`.bun-cache` 忽略 | 可独立实施 | 待开始 |
 | 8 | [独立渠道与打包](08-packaging.md) | `projects` / `test` 身份、隔离、无更新源、构建校验 | 阶段 1～6；实施前确认仍需要安装包 | 待开始 |
+
+## 证据等级与立即前置关口
+
+- 三类证据分开记录、不得互相升级：`模型/Story 证据`（`Workspaces/Registry` Story 的 fixture 内存态输出）、`构建/检查证据`（构建、clippy、Web 检查、guardrails 与无头 Story 记录）、`真实宿主证据`（真实 native SQLite / Web localStorage 重启与真实 server scope 观察）。
+- 阶段 1 与阶段 2 的真实持久化验收是继续阶段 3 或新增 Registry UI 前的立即前置关口；真实宿主基线观察记录见 [真实宿主持久化基线记录](01-live-persistence-baseline.md)。
+- 阶段 1 的移除 no-op 与孤立 `expanded` key 语义见 [阶段 1 决策：移除 no-op 与孤立 expanded key](01-decision-remove-noop-expanded.md)；原行为基线 [`../workspace-registry-v2.md`](../workspace-registry-v2.md) 保持不变。
 
 ## 执行规则
 
