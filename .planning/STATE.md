@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: Registry 核心边界与真实持久化关口
-status: planning
-stopped_at: Phase 1 context gathered
-last_updated: "2026-12-24T08:15:29.791Z"
+status: executing
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-24T12:18:22.554Z"
 last_activity: 2026-12-24
-last_activity_desc: Initialized GSD planning artifacts from Workspace Registry v2 docs
-state_head: f1346d28c734407a6138d8fd590c84ba5b41a5ce
+last_activity_desc: Phase 1 execution started
+state_head: 8eb0cc94a75f6aeaa801c60ccdf1aa546cfacb7b
 progress:
   total_phases: 7
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_plans: 4
+  completed_plans: 1
   percent: 0
 ---
 
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-24)
 
 **Core value:** 显式 Registry 登记表在真实 native（SQLite）与 Web（localStorage）宿主中可靠持久、按 server scope 隔离，并且不干扰官方项目状态。
-**Current focus:** Phase 1: Registry 核心边界与真实持久化关口
+**Current focus:** Phase 1 — Registry 核心边界与真实持久化关口
 
 ## Current Position
 
-Phase: 1 of 7 (Registry 核心边界与真实持久化关口)
-Plan: 0 of 0 in current phase
-Status: Ready to plan
-Last activity: 2026-12-24 — Initialized GSD planning artifacts from Workspace Registry v2 docs
+Phase: 1 (Registry 核心边界与真实持久化关口) — EXECUTING
+Plan: 2 of 4
+Status: Ready to execute
+Last activity: 2026-12-24 — Phase 1 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -52,6 +52,11 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: Stable
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01 P01 | 42 min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -62,6 +67,8 @@ Recent decisions affecting current work:
 
 - [Phase 1]: 真实持久化关口前移到继续阶段 3 / 新增 Registry UI 之前，复用阶段 2 已有侧栏入口。
 - [Phase 1]: 主规格冲突（移除 no-op vs 清理孤立 `expanded` key）暂按“仅首次有效移除写入；其余完全 no-op”处理，待用户最终确认。
+- [Phase 01]: remove 按 registrable → find → removed_at 顺序早退；仅首次有效移除写入 removedAt、删除自身 expanded key 并返回 true；孤立 key 不清理
+- [Phase 01]: Story No-op guard 的 Remove an unregistered directory 触发器改用 g 键（Rune playground 保留 j/k 给故事导航）
 
 ### Pending Todos
 
@@ -85,6 +92,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T08:15:29.053Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-registry-core-boundary-persistence-gate/01-CONTEXT.md
+Last session: 2026-12-24T12:18:21.741Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None
