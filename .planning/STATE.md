@@ -2,17 +2,17 @@
 gsd_state_version: "1.0"
 current_phase: 1
 current_phase_name: Registry 核心边界与真实持久化关口
-status: executing
-stopped_at: Completed 01-02-PLAN.md
-last_updated: "2026-12-24T13:38:20.895Z"
+status: verifying
+stopped_at: Completed 01-04-PLAN.md
+last_updated: "2026-12-24T13:45:19.402Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 1 execution started
-state_head: 0a57be9b0c2733ad940468a1a302c65bdfc68f38
+state_head: 1379ea807d386433fbbaface7f073924a125d6e0
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 4
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -29,7 +29,7 @@ See: .planning/PROJECT.md (updated 2026-12-24)
 
 Phase: 1 (Registry 核心边界与真实持久化关口) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-24 — Phase 1 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -59,6 +59,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 01 P01 | 42 min | 2 tasks | 2 files |
 | Phase 1 P3 | 5 min | 3 tasks | 1 files |
 | Phase 01 P02 | 36 min | 3 tasks | 4 files |
+| Phase 1 P04 | 3 min | 2 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -78,6 +79,11 @@ Recent decisions affecting current work:
 - [Phase 01]: no-op 与孤立 expanded key 语义由独立阶段决策记录承载，原行为基线 workspace-registry-v2.md 保持不变
 - [Phase 01]: 阶段 1 状态校正为实现已落地；真实持久化验收待补（立即关口），真实宿主证据待 01-live-persistence-baseline.md 人工验收
 - [Phase 01]: 证据矩阵显式区分模型/Story 证据、构建/检查证据、真实宿主证据且不得互相升级；无匹配目录移除触发器按实际实现记为 g
+- [Phase 1]: Web 基线以 served Web 构建（pwsh scripts/web.ps1）为入口；web.ps1 -Check 仅属构建/检查证据，不替代真实宿主恢复证据
+- [Phase 1]: Web 无变化不写沿用稳定边界偏移与 write-behind settle/pagehide/visibilitychange flush 规则，前后比较同一 localStorage 键值逐字节一致
+- [Phase 1]: REG-06 使用一个 local scope 加一个 distinct 非本地 ServerKey（优先 loopback 不同端口或脱敏 <second-server-scope>），禁止两个 local/sidecar 端点
+- [Phase 1]: 真实宿主观察值保持待人工验收填写，人工验收确认前 REG-05/REG-06/REG-07 不计通过；不升级既有模型/Story 与构建/检查证据等级
+- [Phase 1]: expanded 跨 server 隔离留待阶段 5 首个真实折叠入口，本阶段不新增折叠或维护 UI
 
 ### Pending Todos
 
@@ -101,6 +107,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-12-24T13:38:20.213Z
-Stopped at: Completed 01-02-PLAN.md
+Last session: 2026-12-24T13:45:18.624Z
+Stopped at: Completed 01-04-PLAN.md
 Resume file: None
