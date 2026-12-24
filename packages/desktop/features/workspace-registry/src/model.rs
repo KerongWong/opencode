@@ -165,12 +165,11 @@ impl WorkspaceRegistry {
             return false;
         }
         let key = directory_key(directory, platform);
-        let Some(index) = self.find(&key, platform) else {
+        let Some(index) = self.entries.iter().position(|entry| {
+            entry.removed_at.is_none() && directory_key(&entry.directory, platform) == key
+        }) else {
             return false;
         };
-        if self.entries[index].removed_at.is_some() {
-            return false;
-        }
         self.entries[index].removed_at = Some(now_ms as f64);
         self.expanded.remove(&key);
         true
