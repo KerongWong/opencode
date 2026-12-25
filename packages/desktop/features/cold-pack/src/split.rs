@@ -1,8 +1,7 @@
 //! Safe `Copy` function-pointer hook table and unloaded `wasm32` fast paths for lazy
 //! `#[rune::split("cold_pack")]` loading.
 //!
-//! Compiled strictly under `target_arch = "wasm32"` (this feature crate has no `build.rs`
-//! `rustc-check-cfg` for `rune_wasm_split`). Native builds bypass this module completely.
+//! Compiled strictly under `target_arch = "wasm32"`. Native builds bypass this module completely.
 //! `opencode-desktop` calls [`install_hooks`] synchronously on unsplit `wasm32` and exclusively
 //! inside `#[rune::split("cold_pack")]` on split `wasm32` so active packing, cold-chunk unpacking,
 //! and `Transcript::prepare_pack_prefix` compression stay off Frame 0 (plus `ColdPackInspector`
@@ -18,8 +17,9 @@ use opencode_kit::model::Transcript;
 use rune::Tx;
 
 use super::cold_pack::{
-    apply_driver_effect, cold_pack_wake_key, finish_cold_pack_phase, poll_cold_pack_impl,
-    read_older_impl, read_toward_place_impl, unpack_all_cold_impl, unpack_cold_for_revert_impl,
+    active_busy, apply_driver_effect, cold_pack_wake_key, finish_cold_pack_phase,
+    poll_cold_pack_impl, read_older_impl, read_toward_place_impl, unpack_all_cold_impl,
+    unpack_cold_for_revert_impl,
 };
 use super::driver::{DriverEffect, DriverEvent, step_driver};
 use super::host::{ColdPackHost, PackGuard, PageAction, SessionGuard, UnpackSync};
@@ -175,15 +175,11 @@ pub(super) fn poll_cold_pack(host: &mut dyn ColdPackHost, tx: &mut Tx) -> bool {
         let host: &dyn ColdPackHost = host;
         let refs = host.refs();
         let active_id = refs.active_session;
-        let active_busy = active_id.is_some_and(|aid| {
-            refs.running.contains(aid)
-                || host.session_guard(aid, SessionGuard::HasPendingStart)
-                || refs.transcripts.get(aid).is_some_and(Transcript::busy)
-        });
+        let busy = active_id.is_some_and(|aid| active_busy(host, aid));
         let active_eligible =
-            !active_busy && active_id.is_some_and(|aid| refs.ends.at_end(aid) && !refs.ends.due(aid));
+            !busy && active_id.is_some_and(|aid| refs.ends.at_end(aid) && !refs.ends.due(aid));
         let mut driver = refs.driver.borrow_mut();
-        driver.sync_idle(refs.transcripts, active_id, active_busy, now);
+        driver.sync_idle(refs.transcripts, active_id, busy, now);
         driver.unloaded_cooldown(refs.transcripts, active_id, active_eligible, now)
     };
     if any_due {
