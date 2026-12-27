@@ -198,6 +198,7 @@ fn first_visible(s: &App) -> Option<String> {
 
 fn reset(s: &mut App) {
     LAST_OPERATION.set(None);
+    s.settings.new_navigation.mode = crate::settings::new_navigation::NavMode::Registry;
     let platform = s.host_platform();
     let alpha = normalized(s, "alpha");
     let beta = normalized(s, "beta");

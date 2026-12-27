@@ -423,10 +423,11 @@ impl Feature<App> for RegistryFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(RENAME_OVERLAY_ID)
                 .with_is_open(|s| {
-                    s.kernel
-                        .slots
-                        .get(&WORKSPACE_REGISTRY)
-                        .rename_dialog_open()
+                    registry_mode(s)
+                        && s.kernel
+                            .slots
+                            .get(&WORKSPACE_REGISTRY)
+                            .rename_dialog_open()
                 })
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
                     let p = &crate::palette::pal(s.dark(cx));
@@ -437,10 +438,11 @@ impl Feature<App> for RegistryFeature {
         builder.register_overlay(
             OverlayRegistration::<App>::new(REMOVE_OVERLAY_ID)
                 .with_is_open(|s| {
-                    s.kernel
-                        .slots
-                        .get(&WORKSPACE_REGISTRY)
-                        .remove_dialog_open()
+                    registry_mode(s)
+                        && s.kernel
+                            .slots
+                            .get(&WORKSPACE_REGISTRY)
+                            .remove_dialog_open()
                 })
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
                     let p = &crate::palette::pal(s.dark(cx));

@@ -14,6 +14,9 @@ use crate::state::DialogState;
 use crate::{cancel_dialog, confirm_remove, submit_rename};
 
 pub fn rename_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> {
+    if !s.registry_enabled() {
+        return Vec::new();
+    }
     let Some(edit) = s.registry().rename_edit() else {
         return Vec::new();
     };
@@ -95,6 +98,9 @@ pub fn rename_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H
 }
 
 pub fn remove_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> {
+    if !s.registry_enabled() {
+        return Vec::new();
+    }
     let DialogState::Remove { title, .. } = &s.registry().dialog else {
         return Vec::new();
     };

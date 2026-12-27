@@ -157,10 +157,10 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
 }
 
 fn drain_scroll(host: &mut dyn WorkspaceRegistryHost) {
-    let pending = host.registry().scroll_sink.borrow_mut().take();
     if !host.registry_enabled() {
         return;
     }
+    let pending = host.registry().scroll_sink.borrow_mut().take();
     let Some((scope, offset)) = pending else {
         return;
     };
@@ -255,11 +255,55 @@ fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &Serve
     true
 }
 
-/// Per-frame coordination: hydration gate, spelling adoption, folder-picker completions and
-/// coalesced scroll persistence. Also closes dialogs/drag state on a server switch.
-pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> bool {
-    let active_scope = host.active_scope();
+/// Drops every Registry interaction artifact when leaving Registry mode: open dialogs close
+/// (clearing uncommitted rename input), drags reset, pending folder picks and scroll writes are
+/// discarded so the disabled mode cannot resurrect stale UI or persist later.
+fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost) -> bool {
     let mut changed = false;
+    if !matches!(host.registry().dialog, DialogState::Closed) {
+        cancel_dialog(host);
+        changed = true;
+    }
+    let state = host.registry_mut();
+    if !matches!(state.drag, DragState::Idle) {
+        state.drag = DragState::Idle;
+        changed = true;
+    }
+    if !state.pending_picks.is_empty() {
+        state.pending_picks.clear();
+        changed = true;
+    }
+    let has_picked = !state.picked.borrow().is_empty();
+    if has_picked {
+        state.picked.borrow_mut().clear();
+        changed = true;
+    }
+    let has_scroll = state.scroll_sink.borrow().is_some();
+    if has_scroll {
+        state.scroll_sink.borrow_mut().take();
+        changed = true;
+    }
+    changed
+}
+
+/// Per-frame coordination: hydration gate, spelling adoption, folder-picker completions and
+/// coalesced scroll persistence. Also closes dialogs/drag state on a server switch, and closes
+/// every Registry artifact when the layout leaves Registry mode (no state reads/writes while off).
+pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> bool {
+    if !host.registry_enabled() {
+        if !host.registry().mode_enabled {
+            return false;
+        }
+        let changed = clear_disabled_state(host);
+        host.registry_mut().mode_enabled = false;
+        return changed;
+    }
+    let mut changed = false;
+    if !host.registry().mode_enabled {
+        host.registry_mut().mode_enabled = true;
+        changed = true;
+    }
+    let active_scope = host.active_scope();
     changed |= close_stale_dialog(host, &active_scope);
     let scope_changed = host.registry().last_scope.as_ref() != Some(&active_scope);
     if scope_changed {
@@ -273,16 +317,11 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> boo
         }
         changed = true;
     }
-    if host.registry_enabled() {
-        changed |= hydrate_scope(host, &active_scope);
-        let server = host.active_server();
-        changed |= sync_spelling(host, &active_scope, &server);
-        if let Some(saved) = host.registry().take_scroll_restore(&active_scope) {
-            tx.scroll_to_instant_f64(crate::view::scroll_key(&active_scope), 0.0, saved);
-            changed = true;
-        }
-    } else if !matches!(host.registry().drag, DragState::Idle) {
-        host.registry_mut().drag = DragState::Idle;
+    changed |= hydrate_scope(host, &active_scope);
+    let server = host.active_server();
+    changed |= sync_spelling(host, &active_scope, &server);
+    if let Some(saved) = host.registry().take_scroll_restore(&active_scope) {
+        tx.scroll_to_instant_f64(crate::view::scroll_key(&active_scope), 0.0, saved);
         changed = true;
     }
     changed |= drain_picked(host, tx);

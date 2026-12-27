@@ -37,6 +37,9 @@ pub fn set_expanded(host: &mut dyn WorkspaceRegistryHost, key: &str, expanded: b
 }
 
 pub fn set_scroll_top(host: &mut dyn WorkspaceRegistryHost, value: f64) -> bool {
+    if !host.registry_enabled() {
+        return false;
+    }
     let scope = host.active_scope();
     if let Some(scope_state) = host.registry().scopes.get(&scope) {
         scope_state.scroll.saved.set(if value.is_finite() && value > 0.0 { value } else { 0.0 });
@@ -89,6 +92,9 @@ fn register_in(
     scope: &ServerScope,
     directory: &str,
 ) -> RegisterResult {
+    if !host.registry_enabled() {
+        return RegisterResult::default();
+    }
     let persists = host.persists();
     let platform = host.host_platform();
     let now = host.now_ms();
@@ -177,6 +183,9 @@ fn apply_change(
     scope: &ServerScope,
     change: impl FnOnce(&mut WorkspaceRegistry, HostPlatform) -> bool,
 ) -> bool {
+    if !host.registry_enabled() {
+        return false;
+    }
     let persists = host.persists();
     let platform = host.host_platform();
     ensure_scope_exists(host, scope);
@@ -241,7 +250,8 @@ fn add_folder_in(
 }
 
 fn is_current(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, generation: u64) -> bool {
-    host.active_scope() == *scope
+    host.registry_enabled()
+        && host.active_scope() == *scope
         && host.registry().scope_generation(scope).is_some_and(|current| current == generation)
 }
 
@@ -297,6 +307,9 @@ pub(crate) fn sync_spelling(host: &mut dyn WorkspaceRegistryHost, scope: &Server
 /// Schedules the official folder picker; its completion registers/restores the directory and
 /// auto-expands it once. Stale results from another scope/generation are discarded.
 pub fn add_folder(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
+    if !host.registry_enabled() {
+        return;
+    }
     let scope = host.active_scope();
     ensure_scope_exists(host, &scope);
     if host.persists() && host.registry().get(&scope).is_none() {

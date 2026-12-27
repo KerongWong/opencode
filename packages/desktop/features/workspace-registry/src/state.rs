@@ -274,6 +274,7 @@ pub struct State {
     pub(crate) rects: Rc<RefCell<HashMap<String, [f32; 4]>>>,
     pub(crate) drag: DragState,
     pub(crate) last_scope: Option<ServerScope>,
+    pub(crate) mode_enabled: bool,
     last_rendered: RefCell<Option<ServerScope>>,
 }
 
@@ -289,6 +290,7 @@ impl Default for State {
             rects: Rc::new(RefCell::new(HashMap::new())),
             drag: DragState::Idle,
             last_scope: None,
+            mode_enabled: false,
             last_rendered: RefCell::new(None),
         }
     }
