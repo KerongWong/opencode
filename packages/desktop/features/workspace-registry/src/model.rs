@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
@@ -306,9 +306,15 @@ impl WorkspaceRegistry {
         true
     }
 
-    /// Writes contiguous visible rows' `order = index` over valid unique input directories,
-    /// leaving removed and unlisted records unchanged.
+    /// Writes contiguous `order = index` (from 0) for currently visible records present in the
+    /// final ordered list, leaving removed and unlisted records unchanged.
     pub fn apply_order(&mut self, ordered_directories: &[String], platform: HostPlatform) -> bool {
+        let visible_keys: BTreeSet<String> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.removed_at.is_none())
+            .map(|entry| directory_key(&entry.directory, platform))
+            .collect();
         let mut positions = BTreeMap::new();
         let mut next = 0.0_f64;
         for directory in ordered_directories {
@@ -316,7 +322,7 @@ impl WorkspaceRegistry {
                 continue;
             }
             let key = directory_key(directory, platform);
-            if positions.contains_key(&key) {
+            if !visible_keys.contains(&key) || positions.contains_key(&key) {
                 continue;
             }
             positions.insert(key, next);
