@@ -24,32 +24,37 @@ const VARIANTS: &[(&str, usize)] = &[
 ];
 
 thread_local! {
-    /// The last `remove` result this story observed, cleared on every reset.
-    static LAST_CHANGED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    /// The last model operation label and `changed` result this story observed, cleared on reset.
+    static LAST_OPERATION: std::cell::Cell<Option<(&'static str, bool)>> =
+        const { std::cell::Cell::new(None) };
+}
+
+fn record_operation(label: &'static str, changed: bool) -> bool {
+    LAST_OPERATION.set(Some((label, changed)));
+    changed
 }
 
 const KEYS: &[Trigger] = &[
     replay(|s, _| reset(s)),
     Trigger::key('a', "Register a new directory", |s, _| {
         let dir = sample(s, "gamma");
-        opencode_feature_workspace_registry::register(s, &dir);
+        let changed = opencode_feature_workspace_registry::register(s, &dir);
+        record_operation("Register a new directory", changed);
     }),
     Trigger::key('d', "Register the same directory", |s, _| {
         let dir = sample(s, "alpha");
-        opencode_feature_workspace_registry::register(s, &dir);
+        let changed = opencode_feature_workspace_registry::register(s, &dir);
+        record_operation("Register the same directory", changed);
     }),
     Trigger::key('x', "Remove the first visible row", |s, _| {
-        let Some(dir) = first_visible(s) else {
-            LAST_CHANGED.set(Some(false));
-            return;
-        };
-        let changed = opencode_feature_workspace_registry::remove(s, &dir);
-        LAST_CHANGED.set(Some(changed));
+        let changed = first_visible(s)
+            .is_some_and(|dir| opencode_feature_workspace_registry::remove(s, &dir));
+        record_operation("Remove the first visible row", changed);
     }),
     Trigger::key('t', "Repeat removal of the removed row", |s, _| {
         let dir = normalized(s, "beta");
         let changed = opencode_feature_workspace_registry::remove(s, &dir);
-        LAST_CHANGED.set(Some(changed));
+        record_operation("Repeat removal of the removed row", changed);
     }),
     Trigger::key('b', "Remove an unregistrable path", |s, _| {
         let changed = ["", "   ", "relative/path"]
@@ -57,20 +62,56 @@ const KEYS: &[Trigger] = &[
             .fold(false, |changed, directory| {
                 opencode_feature_workspace_registry::remove(s, directory) || changed
             });
-        LAST_CHANGED.set(Some(changed));
+        record_operation("Remove an unregistrable path", changed);
     }),
     Trigger::key('g', "Remove an unregistered directory", |s, _| {
         let dir = normalized(s, "gamma");
         let changed = opencode_feature_workspace_registry::remove(s, &dir);
-        LAST_CHANGED.set(Some(changed));
+        record_operation("Remove an unregistered directory", changed);
     }),
     Trigger::key('u', "Restore the removed directory", |s, _| {
         let dir = sample(s, "beta");
-        opencode_feature_workspace_registry::register(s, &dir);
+        let changed = opencode_feature_workspace_registry::register(s, &dir);
+        record_operation("Restore the removed directory", changed);
     }),
     Trigger::key('n', "Rename the first visible row", |s, _| {
-        let Some(dir) = first_visible(s) else { return };
-        opencode_feature_workspace_registry::rename(s, &dir, " Renamed locally ");
+        let changed = first_visible(s).is_some_and(|dir| {
+            opencode_feature_workspace_registry::rename(s, &dir, " Renamed locally ")
+        });
+        record_operation("Rename the first visible row", changed);
+    }),
+    Trigger::key('f', "Rename with a trim-empty title", |s, _| {
+        let changed = first_visible(s)
+            .is_some_and(|dir| opencode_feature_workspace_registry::rename(s, &dir, "   "));
+        record_operation("Rename with a trim-empty title", changed);
+    }),
+    Trigger::key('h', "Rename to the unchanged title", |s, _| {
+        let changed = first_visible_entry(s).is_some_and(|(dir, title)| {
+            opencode_feature_workspace_registry::rename(s, &dir, &title)
+        });
+        record_operation("Rename to the unchanged title", changed);
+    }),
+    Trigger::key('m', "Rename a missing directory", |s, _| {
+        let dir = sample(s, "missing");
+        let changed = opencode_feature_workspace_registry::rename(s, &dir, "Missing");
+        record_operation("Rename a missing directory", changed);
+    }),
+    Trigger::key('q', "Duplicate the first title on the second row", |s, _| {
+        let scope = active_scope(s);
+        let pair = s
+            .kernel
+            .slots
+            .get(&crate::registry::WORKSPACE_REGISTRY)
+            .get(&scope)
+            .and_then(|registry| {
+                let visible = registry.visible();
+                let (first, second) = (visible.first()?, visible.get(1)?);
+                Some((second.directory.clone(), first.title.clone()))
+            });
+        let changed = pair.is_some_and(|(directory, title)| {
+            opencode_feature_workspace_registry::rename(s, &directory, &title)
+        });
+        record_operation("Duplicate the first title on the second row", changed);
     }),
     Trigger::key('o', "Reverse the visible order", |s, _| {
         let scope = active_scope(s);
@@ -83,20 +124,23 @@ const KEYS: &[Trigger] = &[
             .map(|entry| entry.directory.clone())
             .collect::<Vec<_>>();
         order.reverse();
-        opencode_feature_workspace_registry::reorder(s, &order);
+        let changed = opencode_feature_workspace_registry::reorder(s, &order);
+        record_operation("Reverse the visible order", changed);
     }),
     Trigger::key('e', "Toggle the first row's fold", |s, _| {
-        let Some(dir) = first_visible(s) else { return };
-        let platform = s.host_platform();
-        let key = directory_key(&dir, platform);
-        let scope = active_scope(s);
-        let expanded = s
-            .kernel
-            .slots
-            .get(&crate::registry::WORKSPACE_REGISTRY)
-            .get(&scope)
-            .is_some_and(|registry| registry.expanded(&key));
-        opencode_feature_workspace_registry::set_expanded(s, &key, !expanded);
+        let changed = first_visible(s).is_some_and(|dir| {
+            let platform = s.host_platform();
+            let key = directory_key(&dir, platform);
+            let scope = active_scope(s);
+            let expanded = s
+                .kernel
+                .slots
+                .get(&crate::registry::WORKSPACE_REGISTRY)
+                .get(&scope)
+                .is_some_and(|registry| registry.expanded(&key));
+            opencode_feature_workspace_registry::set_expanded(s, &key, !expanded)
+        });
+        record_operation("Toggle the first row's fold", changed);
     }),
     Trigger::key('s', "Advance the saved scroll position", |s, _| {
         let scope = active_scope(s);
@@ -106,13 +150,16 @@ const KEYS: &[Trigger] = &[
             .get(&crate::registry::WORKSPACE_REGISTRY)
             .get(&scope)
             .map_or(0.0, WorkspaceRegistry::scroll_top);
-        opencode_feature_workspace_registry::set_scroll_top(s, top + 5.0);
+        let changed = opencode_feature_workspace_registry::set_scroll_top(s, top + 5.0);
+        record_operation("Advance the saved scroll position", changed);
     }),
     Trigger::key('c', "Damaged: whole-corrupt expanded", |s, _| {
         install_damaged_expanded(s);
+        LAST_OPERATION.set(None);
     }),
     Trigger::key('l', "Damaged: legacy missing expanded", |s, _| {
         install_legacy_document(s);
+        LAST_OPERATION.set(None);
     }),
 ];
 
@@ -131,7 +178,7 @@ fn normalized(s: &App, leaf: &str) -> String {
     normalize_directory(&sample(s, leaf), s.host_platform())
 }
 
-fn first_visible(s: &App) -> Option<String> {
+fn first_visible_entry(s: &App) -> Option<(String, String)> {
     let scope = active_scope(s);
     s.kernel
         .slots
@@ -141,12 +188,16 @@ fn first_visible(s: &App) -> Option<String> {
             registry
                 .visible()
                 .first()
-                .map(|entry| entry.directory.clone())
+                .map(|entry| (entry.directory.clone(), entry.title.clone()))
         })
 }
 
+fn first_visible(s: &App) -> Option<String> {
+    first_visible_entry(s).map(|(directory, _)| directory)
+}
+
 fn reset(s: &mut App) {
-    LAST_CHANGED.set(None);
+    LAST_OPERATION.set(None);
     let platform = s.host_platform();
     let alpha = normalized(s, "alpha");
     let beta = normalized(s, "beta");
@@ -295,10 +346,9 @@ fn view(s: &App, p: &Pal) -> El {
         .collect::<Vec<_>>()
         .join("\n");
     let document = serde_json::to_string_pretty(&registry.to_json()).unwrap_or_default();
-    let last_changed = match LAST_CHANGED.get() {
-        Some(true) => "Last changed: true",
-        Some(false) => "Last changed: false",
-        None => "Last changed: none",
+    let last_operation = match LAST_OPERATION.get() {
+        Some((label, changed)) => format!("Last operation: {label} changed: {changed}"),
+        None => "Last operation: none changed: none".to_owned(),
     };
     let now = 10 * 86_400_000_i64;
     let ages = [0_i64, 30 * 60_000, 60 * 60_000, 86_400_000]
@@ -362,7 +412,7 @@ fn view(s: &App, p: &Pal) -> El {
             .color(p.text),
         )
         .child(
-            text(format!("Persisted value\n{last_changed}\n{document}")).color(p.muted),
+            text(format!("Persisted value\n{last_operation}\n{document}")).color(p.muted),
         )
         .child(text(format!("Path boundaries\n{path_boundaries}")).color(p.faint))
         .child(
