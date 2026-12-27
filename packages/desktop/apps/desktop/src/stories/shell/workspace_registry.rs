@@ -36,25 +36,25 @@ fn record_operation(label: &'static str, changed: bool) -> bool {
 
 const KEYS: &[Trigger] = &[
     replay(|s, _| reset(s)),
-    Trigger::key('a', "Register a new directory", |s, _| {
+    Trigger::key('a', "Register the gamma directory", |s, _| {
         let dir = sample(s, "gamma");
         let changed = opencode_feature_workspace_registry::register(s, &dir);
-        record_operation("Register a new directory", changed);
+        record_operation("Register the gamma directory", changed);
     }),
-    Trigger::key('d', "Register the same directory", |s, _| {
+    Trigger::key('d', "Register the alpha directory", |s, _| {
         let dir = sample(s, "alpha");
         let changed = opencode_feature_workspace_registry::register(s, &dir);
-        record_operation("Register the same directory", changed);
+        record_operation("Register the alpha directory", changed);
     }),
     Trigger::key('x', "Remove the first visible row", |s, _| {
         let changed = first_visible(s)
             .is_some_and(|dir| opencode_feature_workspace_registry::remove(s, &dir));
         record_operation("Remove the first visible row", changed);
     }),
-    Trigger::key('t', "Repeat removal of the removed row", |s, _| {
+    Trigger::key('t', "Remove the beta directory", |s, _| {
         let dir = normalized(s, "beta");
         let changed = opencode_feature_workspace_registry::remove(s, &dir);
-        record_operation("Repeat removal of the removed row", changed);
+        record_operation("Remove the beta directory", changed);
     }),
     Trigger::key('b', "Remove an unregistrable path", |s, _| {
         let changed = ["", "   ", "relative/path"]
@@ -64,15 +64,15 @@ const KEYS: &[Trigger] = &[
             });
         record_operation("Remove an unregistrable path", changed);
     }),
-    Trigger::key('g', "Remove an unregistered directory", |s, _| {
+    Trigger::key('g', "Remove the gamma directory", |s, _| {
         let dir = normalized(s, "gamma");
         let changed = opencode_feature_workspace_registry::remove(s, &dir);
-        record_operation("Remove an unregistered directory", changed);
+        record_operation("Remove the gamma directory", changed);
     }),
-    Trigger::key('u', "Restore the removed directory", |s, _| {
+    Trigger::key('u', "Register the beta directory", |s, _| {
         let dir = sample(s, "beta");
         let changed = opencode_feature_workspace_registry::register(s, &dir);
-        record_operation("Restore the removed directory", changed);
+        record_operation("Register the beta directory", changed);
     }),
     Trigger::key('n', "Rename the first visible row", |s, _| {
         let changed = first_visible(s).is_some_and(|dir| {
