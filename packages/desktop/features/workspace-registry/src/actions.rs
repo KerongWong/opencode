@@ -401,7 +401,8 @@ pub fn open_rename_dialog(
     generation: u64,
     directory: &str,
     title: &str,
-    tx: &mut Tx,
+    return_focus: Option<String>,
+    _tx: &mut Tx,
 ) {
     if !is_current(host, scope, generation) {
         return;
@@ -410,13 +411,13 @@ pub fn open_rename_dialog(
     editor.anchor = 0;
     editor.focus = editor.text.len();
     editor.focused = true;
-    let return_focus = tx.focused().map(str::to_owned);
     host.registry_mut().dialog = DialogState::Rename {
         scope: scope.clone(),
         generation,
         directory: directory.to_owned(),
         original: title.to_owned(),
         editor: Box::new(editor),
+        return_focus: return_focus.clone(),
     };
     host.on_overlay_opened(RENAME_OVERLAY_ID, return_focus);
 }
@@ -427,40 +428,92 @@ pub fn open_remove_dialog(
     generation: u64,
     directory: &str,
     title: &str,
-    tx: &mut Tx,
+    return_focus: Option<String>,
+    _tx: &mut Tx,
 ) {
     if !is_current(host, scope, generation) {
         return;
     }
-    let return_focus = tx.focused().map(str::to_owned);
     host.registry_mut().dialog = DialogState::Remove {
         scope: scope.clone(),
         generation,
         directory: directory.to_owned(),
         title: title.to_owned(),
+        return_focus: return_focus.clone(),
     };
     host.on_overlay_opened(REMOVE_OVERLAY_ID, return_focus);
 }
 
-pub fn cancel_dialog(host: &mut dyn WorkspaceRegistryHost) {
+fn clear_dialog_state(host: &mut dyn WorkspaceRegistryHost) {
+    let state = host.registry_mut();
+    if let DialogState::Rename { editor, .. } = &mut state.dialog {
+        editor.focused = false;
+    }
+    state.dialog = DialogState::Closed;
+}
+
+/// Closes the dialog overlay and clears uncommitted dialog state without restoring focus to any
+/// key. Used for stale/scope-invalid closes and for mode-off cleanup where old-scope targets must
+/// never be focused.
+pub(crate) fn close_dialog_without_focus(host: &mut dyn WorkspaceRegistryHost) {
     let was_rename = matches!(&host.registry().dialog, DialogState::Rename { .. });
     let was_remove = matches!(&host.registry().dialog, DialogState::Remove { .. });
     if !was_rename && !was_remove {
         return;
     }
-    {
-        let state = host.registry_mut();
-        if let DialogState::Rename { editor, .. } = &mut state.dialog {
-            editor.focused = false;
-        }
-
-        state.dialog = DialogState::Closed;
-    }
+    clear_dialog_state(host);
     if was_rename {
         host.on_overlay_closed(RENAME_OVERLAY_ID);
     }
     if was_remove {
         host.on_overlay_closed(REMOVE_OVERLAY_ID);
+    }
+}
+
+pub fn cancel_dialog(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
+    let dialog = host.registry().dialog.clone();
+    let (was_rename, was_remove, target) = match dialog {
+        DialogState::Rename {
+            scope,
+            generation,
+            return_focus,
+            ..
+        } => (
+            true,
+            false,
+            if is_current(host, &scope, generation) {
+                return_focus
+            } else {
+                None
+            },
+        ),
+        DialogState::Remove {
+            scope,
+            generation,
+            return_focus,
+            ..
+        } => (
+            false,
+            true,
+            if is_current(host, &scope, generation) {
+                return_focus
+            } else {
+                None
+            },
+        ),
+        DialogState::Closed => return,
+    };
+    clear_dialog_state(host);
+    if was_rename {
+        host.on_overlay_closed(RENAME_OVERLAY_ID);
+    }
+    if was_remove {
+        host.on_overlay_closed(REMOVE_OVERLAY_ID);
+    }
+    if let Some(target) = target
+        && tx.focused() != Some(target.as_str())
+    {
+        tx.return_focus(target, tx.focus_visible());
     }
 }
 
@@ -482,17 +535,16 @@ pub fn submit_rename(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
     if title.is_empty() {
         return;
     }
-    if title == original {
-        cancel_dialog(host);
-        return;
-    }
     if !is_current(host, &scope, generation) {
-        cancel_dialog(host);
+        close_dialog_without_focus(host);
         return;
     }
-    cancel_dialog(host);
+    if title == original {
+        cancel_dialog(host, tx);
+        return;
+    }
+    cancel_dialog(host, tx);
     let _ = rename_in(host, &scope, &directory, title);
-    let _ = tx;
 }
 
 pub fn confirm_remove(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
@@ -500,18 +552,67 @@ pub fn confirm_remove(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
         scope,
         generation,
         directory,
+        return_focus,
         ..
     } = host.registry().dialog.clone()
     else {
         return;
     };
-    cancel_dialog(host);
-    if is_current(host, &scope, generation) {
-        let _ = remove_in(host, &scope, &directory);
+    if !is_current(host, &scope, generation) {
+        close_dialog_without_focus(host);
+        return;
     }
-    let _ = tx;
+    let platform = host.host_platform();
+    let fallback_index = host
+        .registry()
+        .get(&scope)
+        .map(|doc| {
+            let key = directory_key(&directory, platform);
+            doc.visible()
+                .iter()
+                .position(|entry| directory_key(&entry.directory, platform) == key)
+                .unwrap_or(0)
+        })
+        .unwrap_or(0);
+    close_dialog_without_focus(host);
+    let removed = remove_in(host, &scope, &directory);
+    let target = if !removed {
+        return_focus
+    } else if let Some(doc) = host.registry().get(&scope) {
+        let visible = doc.visible();
+        if let Some(entry) = visible.get(fallback_index).or_else(|| visible.last()) {
+            Some(crate::view::workspace_header_key(&directory_key(
+                &entry.directory,
+                platform,
+            )))
+        } else {
+            Some("registry-add-folder-empty".to_owned())
+        }
+    } else {
+        None
+    };
+    if let Some(target) = target
+        && tx.focused() != Some(target.as_str())
+    {
+        tx.return_focus(target, tx.focus_visible());
+    }
 }
 
+pub fn open_draft_for(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    server: &ServerKey,
+    directory: &str,
+    tx: &mut Tx,
+) {
+    if !is_current(host, scope, generation) {
+        return;
+    }
+    host.open_draft_in(server, directory, tx);
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn open_workspace_menu(
     host: &mut dyn WorkspaceRegistryHost,
     scope: &ServerScope,
@@ -519,6 +620,7 @@ pub fn open_workspace_menu(
     directory: &str,
     title: &str,
     anchor: PopupAnchor,
+    return_focus: String,
     tx: &mut Tx,
 ) {
     if !is_current(host, scope, generation) {
@@ -555,8 +657,28 @@ pub fn open_workspace_menu(
                 return;
             }
             match picked {
-                Some("rename") => open_rename_dialog(host, &scope, generation, &directory, &title, tx),
-                Some("remove") => open_remove_dialog(host, &scope, generation, &directory, &title, tx),
+                Some("rename") => {
+                    open_rename_dialog(
+                        host,
+                        &scope,
+                        generation,
+                        &directory,
+                        &title,
+                        Some(return_focus.clone()),
+                        tx,
+                    )
+                }
+                Some("remove") => {
+                    open_remove_dialog(
+                        host,
+                        &scope,
+                        generation,
+                        &directory,
+                        &title,
+                        Some(return_focus.clone()),
+                        tx,
+                    )
+                }
                 _ => {}
             }
         }),

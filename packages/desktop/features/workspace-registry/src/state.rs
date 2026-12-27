@@ -109,12 +109,14 @@ pub(crate) enum DialogState {
         directory: String,
         original: String,
         editor: Box<TextEdit>,
+        return_focus: Option<String>,
     },
     Remove {
         scope: ServerScope,
         generation: u64,
         directory: String,
         title: String,
+        return_focus: Option<String>,
     },
 }
 

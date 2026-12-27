@@ -36,7 +36,7 @@ use opencode_kit::servers::ServerScope;
 use rune::Tx;
 use serde_json::Value;
 
-use crate::actions::{bump_generation, sync_spelling};
+use crate::actions::{bump_generation, close_dialog_without_focus, sync_spelling};
 use crate::host::STORAGE_NAMESPACE;
 use crate::state::{DialogState, DragEvent, DragState, MenuState, Phase, ScopeState, drag_step};
 
@@ -264,24 +264,14 @@ fn drain_picked(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
 }
 
 fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &ServerScope) -> bool {
-    let stale_rename = matches!(
+    let stale = matches!(
         &host.registry().dialog,
-        DialogState::Rename { scope, .. } if scope != active_scope
+        DialogState::Rename { scope, .. } | DialogState::Remove { scope, .. } if scope != active_scope
     );
-    let stale_remove = matches!(
-        &host.registry().dialog,
-        DialogState::Remove { scope, .. } if scope != active_scope
-    );
-    if !stale_rename && !stale_remove {
+    if !stale {
         return false;
     }
-    host.registry_mut().dialog = DialogState::Closed;
-    if stale_rename {
-        host.on_overlay_closed(RENAME_OVERLAY_ID);
-    }
-    if stale_remove {
-        host.on_overlay_closed(REMOVE_OVERLAY_ID);
-    }
+    close_dialog_without_focus(host);
     true
 }
 
@@ -291,7 +281,7 @@ fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &Serve
 fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
     let mut changed = false;
     if !matches!(host.registry().dialog, DialogState::Closed) {
-        cancel_dialog(host);
+        close_dialog_without_focus(host);
         changed = true;
     }
     let menu_dismissed = host.dismiss_registry_menu(tx);

@@ -445,7 +445,7 @@ impl Feature<App> for RegistryFeature {
                     let p = &crate::palette::pal(s.dark(cx));
                     rename_view(s, p, cx)
                 })
-                .with_dismiss(|s, _tx| opencode_feature_workspace_registry::cancel_dialog(s)),
+                .with_dismiss(|s, tx| opencode_feature_workspace_registry::cancel_dialog(s, tx)),
         );
         builder.register_overlay(
             OverlayRegistration::<App>::new(REMOVE_OVERLAY_ID)
@@ -461,7 +461,7 @@ impl Feature<App> for RegistryFeature {
                     remove_view(s, p, cx)
                 })
                 .above(RENAME_OVERLAY_ID)
-                .with_dismiss(|s, _tx| opencode_feature_workspace_registry::cancel_dialog(s)),
+                .with_dismiss(|s, tx| opencode_feature_workspace_registry::cancel_dialog(s, tx)),
         );
         builder.add_setup("workspace_registry.prepare", |s, _waker| {
             sync(s);

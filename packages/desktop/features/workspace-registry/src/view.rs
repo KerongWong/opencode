@@ -18,7 +18,7 @@ use rune_theme_opencode::icons as ic;
 use crate::host::{
     OpenTabInfo, OpenTabKind, RegistrySession, RegistryStatus, WorkspaceRegistryHost,
 };
-use crate::{add_folder, open_workspace_menu, reorder_for, set_expanded_for};
+use crate::{add_folder, open_draft_for, open_workspace_menu, reorder_for, set_expanded_for};
 use crate::model::WorkspaceRegistry;
 use crate::path::{default_title, directory_key};
 use crate::state::{DragEffect, DragEvent, DragState, ScrollState, drag_step};
@@ -40,6 +40,10 @@ fn row_elem_key(row_key: &str) -> String {
 
 fn menu_key(directory_key: &str) -> String {
     format!("registry-menu-{directory_key}")
+}
+
+pub(crate) fn workspace_header_key(directory_key: &str) -> String {
+    row_elem_key(&format!("workspace:{directory_key}"))
 }
 
 pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
@@ -331,13 +335,14 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
     row_key: &str,
 ) -> El {
     let elem_key = row_elem_key(row_key);
+    let row_return_focus = elem_key.clone();
     let press_key = key.to_owned();
     let press_scope = scope.clone();
     let press_generation = generation;
     let ctx_scope = scope.clone();
     let ctx_generation = generation;
     let ctx_directory = directory.to_owned();
-    let fallback_title = default_title(directory);
+    let fallback_title = display_fallback(directory);
     let title_text = single_line_title(title, &fallback_title).into_owned();
     let ctx_title = title_text.clone();
     let drag_key = key.to_owned();
@@ -347,7 +352,12 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
     let key_handler_row = row_key.to_owned();
     let draft_server = server.clone();
     let draft_directory = directory.to_owned();
+    let draft_scope = scope.clone();
+    let draft_generation = generation;
+    let draft_key = key.to_owned();
     let menu_elem_key = menu_key(key);
+    let more_return_focus = menu_elem_key.clone();
+    let more_key = key.to_owned();
     let menu_scope = scope.clone();
     let menu_generation = generation;
     let menu_directory = directory.to_owned();
@@ -389,6 +399,7 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
                 &ctx_directory,
                 &ctx_title,
                 press.into(),
+                row_return_focus.clone(),
                 tx,
             );
         })
@@ -439,8 +450,18 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
                 .hover(p.hover)
                 .press(p.pressed)
                 .on_press(move |s: &mut H, tx: &mut Tx| {
+                    if take_drag_press(s, &draft_key) {
+                        return;
+                    }
                     tx.instant();
-                    s.open_draft_in(&draft_server, &draft_directory, tx);
+                    open_draft_for(
+                        s,
+                        &draft_scope,
+                        draft_generation,
+                        &draft_server,
+                        &draft_directory,
+                        tx,
+                    );
                 })
                 .child(icon(&ic::EDIT, 14.0).color(p.icon_faint).group_color(p.icon)),
         )
@@ -459,6 +480,10 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
                 .hover(p.hover)
                 .press(p.pressed)
                 .on_press(move |s: &mut H, tx: &mut Tx| {
+                    if take_drag_press(s, &more_key) {
+                        return;
+                    }
+                    tx.instant();
                     open_workspace_menu(
                         s,
                         &menu_scope,
@@ -466,6 +491,7 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
                         &menu_directory,
                         &menu_title,
                         rune::PopupAnchor::Key(menu_anchor.clone()),
+                        more_return_focus.clone(),
                         tx,
                     );
                 })
@@ -553,6 +579,7 @@ fn session_rows<H: WorkspaceRegistryHost + 'static>(
                     .key(format!("registry-status-{}", session.id))
                     .size(16.0, 16.0)
                     .center()
+                    .a11y_hidden()
                     .children(mark),
             )
             .child(
@@ -733,6 +760,15 @@ fn workspace_drag_rows<H: WorkspaceRegistryHost>(
             (key, slot)
         })
         .collect()
+}
+
+fn display_fallback(directory: &str) -> String {
+    let fallback = single_line_title(&default_title(directory), "").into_owned();
+    if fallback.is_empty() {
+        single_line_title(directory, "").into_owned()
+    } else {
+        fallback
+    }
 }
 
 fn take_drag_press<H: WorkspaceRegistryHost>(s: &mut H, key: &str) -> bool {

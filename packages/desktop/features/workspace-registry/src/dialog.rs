@@ -34,7 +34,7 @@ pub fn rename_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H
         .key("registry-rename-input");
     let cancel_btn = button(t!("common.cancel"), ButtonVariant::Ghost)
         .on_press(|s: &mut H, tx: &mut Tx| {
-            cancel_dialog(s);
+            cancel_dialog(s, tx);
             tx.instant();
         })
         .build(&k)
@@ -60,7 +60,7 @@ pub fn rename_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H
         .elevate(p.overlay)
         .clip_soft(0.0)
         .modal_tx(true, |s: &mut H, tx: &mut Tx| {
-            cancel_dialog(s);
+            cancel_dialog(s, tx);
             tx.instant();
         })
         .child(
@@ -110,7 +110,7 @@ pub fn remove_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H
     let description = t!("rune.registry.remove.description", title = title);
     let cancel_btn = button(t!("common.cancel"), ButtonVariant::Ghost)
         .on_press(|s: &mut H, tx: &mut Tx| {
-            cancel_dialog(s);
+            cancel_dialog(s, tx);
             tx.instant();
         })
         .build(&k)
@@ -136,7 +136,7 @@ pub fn remove_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H
         .elevate(p.overlay)
         .clip_soft(0.0)
         .modal_tx(true, |s: &mut H, tx: &mut Tx| {
-            cancel_dialog(s);
+            cancel_dialog(s, tx);
             tx.instant();
         })
         .child(
