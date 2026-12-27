@@ -5,6 +5,10 @@ use serde_json::{Map, Value, json};
 
 use crate::path::{HostPlatform, default_title, directory_key, normalize_directory, registrable};
 
+/// Version marker written into each scope's `workspace-registry.v1` document. Decoding tolerates
+/// old documents without the marker; unknown/missing values never discard recoverable data.
+pub const DOCUMENT_VERSION: &str = "workspace-registry.v1";
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceEntry {
     pub directory: String,
@@ -16,12 +20,25 @@ pub struct WorkspaceEntry {
 
 impl WorkspaceEntry {
     fn from_json(value: &Value) -> Option<Self> {
+        let directory = value.get("directory")?.as_str()?.to_owned();
+        if directory.trim().is_empty() || directory.contains('\0') {
+            return None;
+        }
+        let title = value.get("title")?.as_str()?.to_owned();
+        let order = value.get("order")?.as_f64().filter(|v| v.is_finite())?;
+        let created_at = value.get("createdAt")?.as_f64().filter(|v| v.is_finite())?;
+        // Damaged `removedAt` (wrong type or non-finite) is treated as absent instead of dropping
+        // the record: the rest of the entry is recoverable (REG-04).
+        let removed_at = value
+            .get("removedAt")
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite());
         Some(Self {
-            directory: value.get("directory")?.as_str()?.to_owned(),
-            title: value.get("title")?.as_str()?.to_owned(),
-            order: value.get("order")?.as_f64()?,
-            created_at: value.get("createdAt")?.as_f64()?,
-            removed_at: value.get("removedAt").and_then(Value::as_f64),
+            directory,
+            title,
+            order,
+            created_at,
+            removed_at,
         })
     }
 
@@ -47,47 +64,111 @@ pub struct RegisterResult {
 }
 
 /// The complete `workspace-registry.v1` value for one server scope.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceRegistry {
     entries: Vec<WorkspaceEntry>,
     scroll_top: f64,
     /// Row fold state by `directory_key`; only `true` means expanded.
     expanded: BTreeMap<String, bool>,
+    /// Version marker decoded from, or written into, the persisted document.
+    version: String,
+}
+
+impl Default for WorkspaceRegistry {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            scroll_top: 0.0,
+            expanded: BTreeMap::new(),
+            version: DOCUMENT_VERSION.to_owned(),
+        }
+    }
 }
 
 impl WorkspaceRegistry {
+    /// Tolerant decode of a persisted document (REG-04). Individual entries are validated
+    /// independently; `scrollTop` and `expanded` fall back without affecting recoverable data.
     pub fn from_json(value: &Value) -> Self {
-        let entries = value
+        Self::decode(value, None)
+    }
+
+    /// Like [`Self::from_json`], also normalizing each accepted directory spelling and enforcing
+    /// one record per normalized directory key for the host platform (first valid record wins).
+    pub fn from_json_for(value: &Value, platform: HostPlatform) -> Self {
+        Self::decode(value, Some(platform))
+    }
+
+    fn decode(value: &Value, platform: Option<HostPlatform>) -> Self {
+        let mut entries: Vec<WorkspaceEntry> = Vec::new();
+        let mut seen: Vec<String> = Vec::new();
+        for raw in value
             .get("entries")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(WorkspaceEntry::from_json)
-            .collect();
+        {
+            let Some(mut entry) = WorkspaceEntry::from_json(raw) else {
+                continue;
+            };
+            if let Some(platform) = platform {
+                if !registrable(&entry.directory, platform) {
+                    continue;
+                }
+                let directory = normalize_directory(&entry.directory, platform);
+                let key = directory_key(&directory, platform);
+                if key.is_empty() || seen.contains(&key) {
+                    continue;
+                }
+                seen.push(key);
+                entry.directory = directory;
+            }
+            entries.push(entry);
+        }
         let scroll_top = value
             .get("scrollTop")
             .and_then(Value::as_f64)
+            .filter(|v| v.is_finite() && *v >= 0.0)
             .unwrap_or_default();
         let expanded = value
             .get("expanded")
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
-            .filter_map(|(key, value)| Some((key.clone(), value.as_bool()?)))
+            .filter(|(_, value)| value.as_bool() == Some(true))
+            .map(|(key, _)| (key.clone(), true))
             .collect();
+        let version = value
+            .get("version")
+            .and_then(Value::as_str)
+            .filter(|v| !v.is_empty())
+            .map_or_else(|| DOCUMENT_VERSION.to_owned(), str::to_owned);
         Self {
             entries,
             scroll_top,
             expanded,
+            version,
         }
     }
 
     pub fn to_json(&self) -> Value {
         json!({
+            "version": DOCUMENT_VERSION,
             "entries": self.entries.iter().map(WorkspaceEntry::to_json).collect::<Vec<_>>(),
             "scrollTop": self.scroll_top,
             "expanded": self.expanded.iter().filter(|(_, expanded)| **expanded).collect::<BTreeMap<_, _>>(),
         })
+    }
+
+    /// Copy of this document with a different persisted scroll offset, used for scroll-only
+    /// write-behind without rebuilding the reactive view state.
+    pub fn with_scroll_top(&self, scroll_top: f64) -> Self {
+        let mut next = self.clone();
+        next.scroll_top = sanitize_scroll(scroll_top);
+        next
+    }
+
+    pub fn version(&self) -> &str {
+        &self.version
     }
 
     pub fn entries(&self) -> &[WorkspaceEntry] {
@@ -104,6 +185,12 @@ impl WorkspaceRegistry {
             left.order
                 .partial_cmp(&right.order)
                 .unwrap_or(Ordering::Equal)
+                .then_with(|| {
+                    left.created_at
+                        .partial_cmp(&right.created_at)
+                        .unwrap_or(Ordering::Equal)
+                })
+                .then_with(|| left.directory.cmp(&right.directory))
         });
         entries
     }
@@ -114,6 +201,13 @@ impl WorkspaceRegistry {
 
     pub fn expanded(&self, key: &str) -> bool {
         self.expanded.get(key) == Some(&true)
+    }
+
+    /// Registry lookup by normalized key (first matching record).
+    pub fn entry_for_key(&self, key: &str, platform: HostPlatform) -> Option<&WorkspaceEntry> {
+        self.entries
+            .iter()
+            .find(|entry| directory_key(&entry.directory, platform) == key)
     }
 
     pub fn register(
@@ -141,15 +235,22 @@ impl WorkspaceRegistry {
         }
 
         let directory = normalize_directory(directory, platform);
+        // New entries append after every existing record, including removed ones that still hold
+        // their original order slot (REG-06).
         let order = self
             .entries
             .iter()
             .fold(0.0_f64, |next, item| next.max(item.order + 1.0));
+        let created_at = if now_ms as f64 >= 0.0 && (now_ms as f64).is_finite() {
+            now_ms as f64
+        } else {
+            0.0
+        };
         self.entries.push(WorkspaceEntry {
             title: default_title(&directory),
             directory,
             order,
-            created_at: now_ms as f64,
+            created_at,
             removed_at: None,
         });
         RegisterResult {
@@ -159,7 +260,8 @@ impl WorkspaceRegistry {
     }
 
     /// Masks the first matching visible record and prunes only its own fold state.
-    /// Already-removed, unregistrable, and unmatched inputs are complete no-ops.
+    /// Already-removed, unregistrable, and unmatched inputs are complete no-ops, including any
+    /// orphan keys in `expanded` (REG-07).
     pub fn remove(&mut self, directory: &str, platform: HostPlatform, now_ms: i64) -> bool {
         if !registrable(directory, platform) {
             return false;
@@ -170,7 +272,12 @@ impl WorkspaceRegistry {
         }) else {
             return false;
         };
-        self.entries[index].removed_at = Some(now_ms as f64);
+        let removed_at = if now_ms as f64 >= 0.0 && (now_ms as f64).is_finite() {
+            now_ms as f64
+        } else {
+            0.0
+        };
+        self.entries[index].removed_at = Some(removed_at);
         self.expanded.remove(&key);
         true
     }
@@ -196,6 +303,9 @@ impl WorkspaceRegistry {
     pub fn apply_order(&mut self, ordered_directories: &[String], platform: HostPlatform) -> bool {
         let mut positions = BTreeMap::new();
         for (index, directory) in ordered_directories.iter().enumerate() {
+            if !registrable(directory, platform) {
+                continue;
+            }
             positions
                 .entry(directory_key(directory, platform))
                 .or_insert(index as f64);
@@ -226,7 +336,13 @@ impl WorkspaceRegistry {
         server_directory: &str,
         platform: HostPlatform,
     ) -> bool {
+        if !registrable(server_directory, platform) {
+            return false;
+        }
         let key = directory_key(directory, platform);
+        if key.is_empty() {
+            return false;
+        }
         let spelling = normalize_directory(server_directory, platform);
         if directory_key(&spelling, platform) != key {
             return false;
@@ -242,6 +358,7 @@ impl WorkspaceRegistry {
     }
 
     pub fn set_scroll_top(&mut self, value: f64) -> bool {
+        let value = sanitize_scroll(value);
         if self.scroll_top == value {
             return false;
         }
@@ -265,4 +382,8 @@ impl WorkspaceRegistry {
             .iter()
             .position(|entry| directory_key(&entry.directory, platform) == key)
     }
+}
+
+fn sanitize_scroll(value: f64) -> f64 {
+    if value.is_finite() && value > 0.0 { value } else { 0.0 }
 }

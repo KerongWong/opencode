@@ -1,9 +1,10 @@
-//! Interactive Registry model and persistence document story. No story write reaches real storage:
-//! fixture apps have `persists() == false`; the displayed JSON is the value a live host would save.
+//! Interactive Registry model story: model/Story evidence only. The fixture is in-memory
+//! (`persists() == false`) and the displayed JSON is the value a live host would save; no story
+//! write reaches real storage, and this is not real-host SQLite/localStorage persistence evidence.
 
 use opencode_feature_workspace_registry::{
-    HostPlatform, WorkspaceRegistry, WorkspaceRegistryHost, directory_key, install,
-    normalize_directory,
+    HostPlatform, RegistryStatus, WorkspaceRegistry, directory_key, install, normalize_directory,
+    time,
 };
 use opencode_kit::servers::ServerScope;
 use rune::{El, col, text};
@@ -18,6 +19,8 @@ const VARIANTS: &[(&str, usize)] = &[
     ("Lifecycle", 1),
     ("Damaged document", 2),
     ("No-op guard", 3),
+    ("Sorting, fold and scroll", 4),
+    ("Path boundaries", 5),
 ];
 
 thread_local! {
@@ -143,6 +146,14 @@ fn reset(s: &mut App) {
     let beta = normalized(s, "beta");
     let gamma = normalized(s, "gamma");
     let alpha_key = directory_key(&alpha, platform);
+    let duplicate_alpha = match platform {
+        HostPlatform::Win32 => format!("{}\\", sample(s, "alpha")),
+        HostPlatform::Darwin | HostPlatform::Linux => "/work//alpha/".to_owned(),
+    };
+    let unnormalized_delta = match platform {
+        HostPlatform::Win32 => "d:\\work\\\\delta\\".to_owned(),
+        HostPlatform::Darwin | HostPlatform::Linux => "/work//delta/".to_owned(),
+    };
     let beta_key = directory_key(&beta, platform);
     let gamma_key = directory_key(&gamma, platform);
     let empty_key = directory_key("", platform);
@@ -180,7 +191,29 @@ fn reset(s: &mut App) {
                 (relative_key): true,
             },
         }),
-        _ => json!({ "entries": [], "scrollTop": 0 }),
+        4 => json!({
+            "version": "workspace-registry.v1",
+            "entries": [
+                { "directory": gamma, "title": "Gamma", "order": 2, "createdAt": 30 },
+                { "directory": alpha, "title": "Alpha", "order": 0, "createdAt": 10 },
+                { "directory": beta, "title": "Beta", "order": 0, "createdAt": 5 },
+            ],
+            "scrollTop": 40,
+            "expanded": { (alpha_key): true },
+        }),
+        5 => json!({
+            "version": "workspace-registry.v1",
+            "entries": [
+                { "directory": alpha, "title": "Alpha", "order": 0, "createdAt": 10 },
+                { "directory": duplicate_alpha, "title": "Duplicate key", "order": 1, "createdAt": 20 },
+                { "directory": "relative/path", "title": "Relative", "order": 2, "createdAt": 30 },
+                { "directory": "", "title": "Empty", "order": 3, "createdAt": 40 },
+                { "directory": "   ", "title": "Blank", "order": 4, "createdAt": 50 },
+                { "directory": unnormalized_delta, "title": "Normalized delta", "order": 5, "createdAt": 60 },
+            ],
+            "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
+        }),
+        _ => json!({ "version": "workspace-registry.v1", "entries": [], "scrollTop": 0 }),
     };
     let scope = active_scope(s);
     install(s, scope, &value);
@@ -212,6 +245,35 @@ fn view(s: &App, p: &Pal) -> El {
         Some(false) => "Last changed: false",
         None => "Last changed: none",
     };
+    let now = 10 * 86_400_000_i64;
+    let ages = [0_i64, 30 * 60_000, 60 * 60_000, 86_400_000]
+        .into_iter()
+        .map(|ago| time::label(now, now - ago))
+        .collect::<Vec<_>>()
+        .join(" / ");
+    let mut statuses = [
+        ("failed", RegistryStatus::Failed),
+        ("approval", RegistryStatus::Approval),
+        ("input", RegistryStatus::Input),
+        ("working", RegistryStatus::Working),
+        ("unread", RegistryStatus::Unread),
+        ("idle", RegistryStatus::Idle),
+    ];
+    statuses.sort_by_key(|(_, status)| std::cmp::Reverse(status.priority()));
+    let priorities = statuses
+        .iter()
+        .map(|(name, _)| *name)
+        .collect::<Vec<_>>()
+        .join(" > ");
+    let remote_scope = ServerScope::from_key(
+        &opencode_kit::servers::ServerKey::new("http://127.0.0.1:4096"),
+        None,
+    );
+    let storage = format!(
+        "local={:?} remote={:?}",
+        opencode_feature_workspace_registry::storage_key(&ServerScope::local()),
+        opencode_feature_workspace_registry::storage_key(&remote_scope),
+    );
     col()
         .key("workspace-registry-story")
         .w(760.0)
@@ -241,6 +303,15 @@ fn view(s: &App, p: &Pal) -> El {
                 normalize_directory("/work//alpha/", HostPlatform::Linux),
             ))
             .color(p.faint),
+        )
+        .child(
+            text(format!("Relative time\nnow..30m..1h..1d = {ages}\nStatus priority\n{priorities}"))
+                .color(p.faint),
+        )
+        .child(text(format!("Storage keys\n{storage}")).color(p.faint))
+        .child(
+            text("Evidence\nModel/Story evidence only — in-memory fixture (persists() == false), not real-host SQLite/localStorage persistence evidence.")
+                .color(p.faint),
         )
 }
 
