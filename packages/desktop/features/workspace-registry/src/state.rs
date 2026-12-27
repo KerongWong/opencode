@@ -96,6 +96,7 @@ pub(crate) enum MenuState {
     Owned {
         scope: ServerScope,
         generation: u64,
+        token: u64,
     },
 }
 

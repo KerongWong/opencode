@@ -628,12 +628,18 @@ pub fn open_workspace_menu(
     if !is_current(host, scope, generation) {
         return;
     }
+    let token = {
+        let state = host.registry_mut();
+        state.next_token = state.next_token.wrapping_add(1).max(1);
+        state.next_token
+    };
     let menu = Menu::new(title.to_owned())
         .tag(format!(
-            "{}:{}:{}",
+            "{}:{}:{}:{}",
             REGISTRY_MENU_TAG_PREFIX,
             scope.as_str(),
-            generation
+            generation,
+            token
         ))
         .min_width(160.0)
         .item(Item::new("rename", t!("rune.registry.menu.rename")).weak_icon(&rune_theme_opencode::icons::EDIT))
@@ -648,13 +654,14 @@ pub fn open_workspace_menu(
     host.registry_mut().menu = MenuState::Owned {
         scope: scope.clone(),
         generation,
+        token,
     };
     host.open_context_menu(
         menu,
         anchor,
         tx,
         Box::new(move |host, picked, tx| {
-            clear_menu_owner(host, &scope, generation);
+            clear_menu_owner(host, &scope, generation, token);
             if !is_current(host, &scope, generation) {
                 return;
             }
@@ -687,13 +694,19 @@ pub fn open_workspace_menu(
     );
 }
 
-fn clear_menu_owner(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope, generation: u64) {
+fn clear_menu_owner(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    token: u64,
+) {
     let owned = matches!(
         &host.registry().menu,
         MenuState::Owned {
             scope: owned_scope,
             generation: owned_generation,
-        } if owned_scope == scope && *owned_generation == generation
+            token: owned_token,
+        } if owned_scope == scope && *owned_generation == generation && *owned_token == token
     );
     if owned {
         host.registry_mut().menu = MenuState::Closed;
