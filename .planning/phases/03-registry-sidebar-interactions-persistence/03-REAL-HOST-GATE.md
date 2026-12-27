@@ -2,7 +2,7 @@
 phase: 03-registry-sidebar-interactions-persistence
 plan: 01
 gate: early-real-host-persistence
-status: pending
+status: partial
 created: "2026-12-27"
 ---
 
@@ -193,3 +193,70 @@ All items in this subsection are **pending (manual/human-attended)** unless an a
 | Real-host — Web localStorage reload | **blocked/pending** — missing `wasm-bindgen` CLI and `target/web` served bundle; wasm32 target present in `packages/desktop` 1.99.1 toolchain; Windows/wasm fallback risk unverified; no toolchain install. |
 | Real-host — real local + distinct non-local scope | **pending (manual/human-attended)** — needs second real non-local server. |
 | Visual backstops (narrow/sidebar resize, theme/high-contrast, RTL/LTR, reduced motion) | **pending (manual/human-attended)**. |
+
+---
+
+## 4. Real-Host Native Observations (2026-12-27, scripted-input session on isolated RUNE_DIRS_ROOT)
+
+These are actual native-host observations from `packages/desktop/target/debug/opencode-desktop.exe --live` with `RUNE_DIRS_ROOT=D:\rune-verify\scratch`, neutral dirs `D:\rune-verify\folder-a` / `folder-b`; input was performed through scripted Windows UI events, not by a human observer. They are recorded as real-host observations, not as Story/build evidence.
+
+| Observed check | Result |
+|---|---|
+| Mode selected/persisted | Settings card selected `自定义侧边栏`; SQLite `settings.v3.navigation.mode = "registry"`, `sidebarSort = "recent"` unchanged |
+| Add local folder via native picker | `folder-a` and `folder-b` registered and auto-expanded (`expanded` keys written) |
+| Rename local title | `folder-a` renamed to `本地项目A` via Rename dialog; SQLite entry title persisted `本地项目A` |
+| Remove + restore | Removed `本地项目A` (Remove dialog default Cancel/confirm); re-added `folder-a` via picker; original title `本地项目A`, original order/createdAt restored |
+| Drag reorder | Dragged `folder-b` above `本地项目A`; SQLite order persisted `folder-b = 0`, `folder-a = 1`; createdAt values unchanged |
+| Collapse deletes key | Collapsed `folder-b`; SQLite `expanded` contains only `D:/rune-verify/folder-a: true` (no `folder-b` key, no `false`) |
+| Normal full quit/write-back | Closed window and clicked `退出` on the close confirmation; process exited; SQLite row `state(name='opencode.global.dat', key='workspace-registry.v1')` had `updated_at=1798371321323` and persisted JSON |
+| Restart restore | Relaunched with the same `RUNE_DIRS_ROOT`; sidebar restored `folder-b` (order 0, collapsed) and `本地项目A` (order 1, expanded) with persisted title/order/collapse; SQLite value matched pre-exit |
+| No-change cold start | Relaunched and normally exited without user changes; `workspace-registry.v1` row kept the same `updated_at=1798371321323` and identical JSON value (`entries`, `scrollTop=0`, `expanded`) |
+| Mode-off / other observations | Not exercised in this native session (official mode-off zero-read/write and pointer/keyboard/visual matrix checks remain pending) |
+| `scrollTop > 0` persistence | Not exercised because only two entries were registered and the list did not overflow; remains pending |
+
+Remaining pending/blocked real-host items: `scrollTop > 0` with enough neutral `scroll-NN` dirs, Web localStorage reload (missing wasm-bindgen/served bundle; Windows/wasm platform caveat), real local + distinct non-local server scope isolation, full pointer/keyboard/Shift+F10/dialog-focus visual checks, narrow-width/sidebar resize, theme/high-contrast, RTL/LTR and reduced-motion matrices.
+
+---
+
+## Agent-driven native real-host observation (2026-12-27)
+
+This session was executed on the actual built native host (`packages/desktop/target/debug/opencode-desktop.exe --live`) with isolated `RUNE_DIRS_ROOT=D:\rune-verify\scratch`, using synthetic pointer/keyboard automation only to operate the UI. It is recorded as **real-host evidence with synthetic-attendance caveat**, separately from model/Story and build/check evidence; it does not claim manual human observation for unlisted items.
+
+### Setup observed
+- Isolated scratch root: `D:\rune-verify\scratch`; native DB relative path: `<RUNE_DIRS_ROOT>/data/rune-opencode/opencode.sqlite`; DB file present.
+- Neutral directories registered through the official folder picker: `D:\rune-verify\folder-a` and `D:\rune-verify\folder-b` (no `scroll-NN` directories created, so scroll overflow was not exercised).
+- Settings → Preferences → General → Layout: selected `自定义侧边栏`; `settings.v3.navigation.mode = "registry"` persisted in isolated SQLite; existing `sidebarSort = "recent"` preserved.
+- Native SQLite `state` row for Registry: `name = 'opencode.global.dat'`, `hex(key) = 776F726B73706163652D72656769737472792E7631` (`workspace-registry.v1`).
+
+### Operations observed
+- Added `folder-a`, then `folder-b`; both rows appeared auto-expanded in the sidebar.
+- Renamed `folder-a` via more menu → Rename → typed `本地项目A` → Enter; title updated immediately and persisted.
+- Removed `本地项目A` via more menu → Remove workspace → confirmation dialog (explains sidebar-only removal; Cancel/confirm focus visuals observed) → confirmed; row disappeared. Re-added `folder-a` via Add local folder → restored original local title `本地项目A` (and original order/createdAt in persisted document) without duplicate row.
+- Dragged `folder-b` above `本地项目A`; sidebar order became `folder-b` then `本地项目A`.
+- Collapsed `folder-b` (chevron state changed; `expanded` lost its key) and left `本地项目A` expanded.
+- Normal full quit via titlebar close → “OpenCode 会在后台保持运行” confirmation → `退出`; process exited normally (no force-kill).
+
+### Persisted document observed after normal exit
+```json
+{
+  "version": "workspace-registry.v1",
+  "entries": [
+    {"directory": "D:/rune-verify/folder-a", "title": "本地项目A", "order": 1, "createdAt": 1798370701586},
+    {"directory": "D:/rune-verify/folder-b", "title": "folder-b", "order": 0, "createdAt": 1798370816611}
+  ],
+  "scrollTop": 0,
+  "expanded": {"D:/rune-verify/folder-a": true}
+}
+```
+- SQLite `updated_at = 1798371321323` for the Registry row.
+- Relaunched the same isolated native host; sidebar restored `folder-b` (collapsed) first and `本地项目A` (expanded) second, matching the document.
+- Closed the relaunched host normally with **no user changes**; Registry row remained byte-for-byte identical and `updated_at` remained `1798371321323` (cold-start existing-document preservation / no-change startup write-free observed).
+
+### Remaining pending / blocked for Phase 3 gate
+- Scroll persistence with `scrollTop > 0`: **pending** — no neutral `scroll-NN` directories were added and no overflow scroll was exercised (`scrollTop` stayed `0`).
+- Broader no-change operations (duplicate visible add, unchanged/empty rename, repeated remove, invalid path, same-value scroll/collapse) after write-behind settle: **pending** apart from the no-change cold-start observation above.
+- Web served localStorage reload gate: **blocked/pending** (missing `wasm-bindgen` CLI and served `target/web` bundle; toolchain intentionally not installed).
+- Real local + distinct non-local server scope isolation: **pending** (requires second real non-local server and attended scope switching).
+- Narrow-width/sidebar-resize, theme/high-contrast matrix, RTL/LTR matrix, reduced-motion, keyboard pointer interactions outside the above: **pending (manual/human-attended)**.
+
+Overall gate status remains **human_needed / partial real-host observation**, not passed; `03-VERIFICATION.md` remains `human_needed`.
