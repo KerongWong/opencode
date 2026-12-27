@@ -30,6 +30,7 @@ pub use path::{
 pub use state::State;
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use opencode_kit::servers::ServerScope;
 use rune::Tx;
@@ -37,11 +38,13 @@ use serde_json::Value;
 
 use crate::actions::{bump_generation, sync_spelling};
 use crate::host::STORAGE_NAMESPACE;
-use crate::state::{DialogState, DragEvent, DragState, Phase, ScopeState, drag_step};
+use crate::state::{DialogState, DragEvent, DragState, MenuState, Phase, ScopeState, drag_step};
 
 pub const RENAME_OVERLAY_ID: &str = "dialog.workspace_registry.rename";
 pub const REMOVE_OVERLAY_ID: &str = "dialog.workspace_registry.remove";
 pub const REGISTRY_ID: &str = "feature.workspace_registry";
+/// Prefix of the popup menu tag owned by this feature, so the host can dismiss only its own menu.
+pub const REGISTRY_MENU_TAG_PREFIX: &str = "workspace_registry.menu";
 
 /// Story/scene helper: installs a decoded document as the ready in-memory value for `scope`
 /// without touching storage. Live hosts reach documents only through [`poll`].
@@ -107,6 +110,7 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
                     .map(|value| WorkspaceRegistry::from_json_for(value, host.host_platform()))
                     .unwrap_or_default();
                 let state = host.registry_mut();
+                let rendered = state.rendered(scope);
                 let scope_state = state
                     .scopes
                     .entry(scope.clone())
@@ -118,6 +122,9 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
                 let saved = doc.scroll_top();
                 scope_state.phase = Phase::Ready(doc);
                 scope_state.scroll.saved.set(saved);
+                if !(rendered && scope_state.scroll.observed.get() > 0.0) {
+                    scope_state.scroll.observed.set(0.0);
+                }
                 scope_state.scroll.restore_pending.set(true);
                 scope_state.scroll.restore_issued.set(false);
                 scope_state.scroll.restore_armed.set(false);
@@ -135,12 +142,16 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
             .unwrap_or_default();
         let saved = doc.scroll_top();
         let state = host.registry_mut();
+        let rendered = state.rendered(scope);
         let scope_state = state
             .scopes
             .entry(scope.clone())
             .or_insert_with(|| ScopeState::new(Phase::Booted(WorkspaceRegistry::default())));
         scope_state.phase = Phase::Booted(doc);
         scope_state.scroll.saved.set(saved);
+        if !(rendered && scope_state.scroll.observed.get() > 0.0) {
+            scope_state.scroll.observed.set(0.0);
+        }
         scope_state.scroll.restore_pending.set(true);
         scope_state.scroll.restore_issued.set(false);
         scope_state.scroll.restore_armed.set(false);
@@ -172,7 +183,7 @@ fn drain_scroll(host: &mut dyn WorkspaceRegistryHost) {
         let Some(scope_state) = host.registry().scopes.get(&scope) else {
             return;
         };
-        let scroll = &scope_state.scroll;
+        let scroll = Rc::clone(&scope_state.scroll);
         scroll.observed.set(offset);
         if scroll.restore_pending.get() {
             if offset > 0.0 {
@@ -188,15 +199,33 @@ fn drain_scroll(host: &mut dyn WorkspaceRegistryHost) {
         if scroll.saved.get() == offset {
             return;
         }
-        scroll.saved.set(offset);
-        if persists && scope_state.phase.is_ready() {
-            scope_state
-                .phase
-                .document()
-                .map(|doc| (storage_key(&scope), doc.with_scroll_top(offset).to_json()))
-        } else {
-            None
+        if !persists {
+            scroll.saved.set(offset);
+            return;
         }
+        let Some(scope_state) = host.registry_mut().scopes.get_mut(&scope) else {
+            return;
+        };
+        let phase = std::mem::replace(&mut scope_state.phase, Phase::Waiting);
+        let (next, write) = match phase {
+            Phase::Waiting => (Phase::Waiting, None),
+            Phase::Booted(mut doc) => {
+                doc.set_scroll_top(offset);
+                (Phase::BootedDirty(doc), None)
+            }
+            Phase::BootedDirty(mut doc) => {
+                doc.set_scroll_top(offset);
+                (Phase::BootedDirty(doc), None)
+            }
+            Phase::Ready(mut doc) => {
+                doc.set_scroll_top(offset);
+                let value = doc.to_json();
+                (Phase::Ready(doc), Some((storage_key(&scope), value)))
+            }
+        };
+        scope_state.phase = next;
+        scroll.saved.set(offset);
+        write
     };
     if let Some((key, value)) = write {
         host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
@@ -221,7 +250,8 @@ fn drain_picked(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
         let Some(pending) = pending else {
             continue;
         };
-        if host.active_scope() != pending.scope
+        if !host.registry_enabled()
+            || host.active_scope() != pending.scope
             || (pending.generation != 0
                 && host.registry().scope_generation(&pending.scope) != Some(pending.generation))
         {
@@ -258,13 +288,20 @@ fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &Serve
 /// Drops every Registry interaction artifact when leaving Registry mode: open dialogs close
 /// (clearing uncommitted rename input), drags reset, pending folder picks and scroll writes are
 /// discarded so the disabled mode cannot resurrect stale UI or persist later.
-fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost) -> bool {
+fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
     let mut changed = false;
     if !matches!(host.registry().dialog, DialogState::Closed) {
         cancel_dialog(host);
         changed = true;
     }
+    let menu_dismissed = host.dismiss_registry_menu(tx);
+    let menu_owned = !matches!(host.registry().menu, MenuState::Closed);
+    if menu_dismissed || menu_owned {
+        changed = true;
+    }
     let state = host.registry_mut();
+    state.menu = MenuState::Closed;
+    state.clear_rendered();
     if !matches!(state.drag, DragState::Idle) {
         state.drag = DragState::Idle;
         changed = true;
@@ -286,6 +323,17 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost) -> bool {
     changed
 }
 
+fn prune_pending_picks(state: &mut State, active_scope: &ServerScope) -> bool {
+    let before = state.pending_picks.len();
+    state.pending_picks.retain(|entry| &entry.scope == active_scope);
+    let pruned = state.pending_picks.len() != before;
+    let tokens: HashSet<u64> = state.pending_picks.iter().map(|entry| entry.token).collect();
+    let mut picked = state.picked.borrow_mut();
+    let picked_before = picked.len();
+    picked.retain(|(token, _)| tokens.contains(token));
+    pruned || picked.len() != picked_before
+}
+
 /// Per-frame coordination: hydration gate, spelling adoption, folder-picker completions and
 /// coalesced scroll persistence. Also closes dialogs/drag state on a server switch, and closes
 /// every Registry artifact when the layout leaves Registry mode (no state reads/writes while off).
@@ -294,7 +342,7 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> boo
         if !host.registry().mode_enabled {
             return false;
         }
-        let changed = clear_disabled_state(host);
+        let changed = clear_disabled_state(host, tx);
         host.registry_mut().mode_enabled = false;
         return changed;
     }
@@ -311,9 +359,22 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> boo
         if let Some(previous) = previous.filter(|previous| previous != &active_scope) {
             bump_generation(host, &previous);
         }
-        let drag_was_active = !matches!(host.registry().drag, DragState::Idle);
-        if drag_was_active {
+        if !matches!(host.registry().drag, DragState::Idle) {
             host.registry_mut().drag = DragState::Idle;
+        }
+        host.dismiss_registry_menu(tx);
+        if !matches!(host.registry().menu, MenuState::Closed) {
+            host.registry_mut().menu = MenuState::Closed;
+        }
+        prune_pending_picks(host.registry_mut(), &active_scope);
+        let scroll_stale = host
+            .registry()
+            .scroll_sink
+            .borrow()
+            .as_ref()
+            .is_some_and(|(scope, _)| scope != &active_scope);
+        if scroll_stale {
+            host.registry().scroll_sink.borrow_mut().take();
         }
         changed = true;
     }

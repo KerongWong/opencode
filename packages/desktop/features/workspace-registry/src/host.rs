@@ -117,6 +117,12 @@ pub trait WorkspaceRegistryHost: AppEnv + AppFeedback + AppOverlays + 'static {
         tx: &mut Tx,
         on_pick: ContextMenuPick,
     );
+
+    /// Dismisses the open popup only when its tag is owned by this feature, so scope switches
+    /// and leaving the custom sidebar never leave a stale Registry menu open.
+    fn dismiss_registry_menu(&mut self, _tx: &mut Tx) -> bool {
+        false
+    }
 }
 
 /// Scope-isolated storage key for the registry document (REG-03).

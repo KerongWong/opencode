@@ -8,8 +8,8 @@ use rune::Tx;
 use crate::host::{STORAGE_NAMESPACE, WorkspaceRegistryHost, storage_key};
 use crate::model::{RegisterResult, WorkspaceRegistry};
 use crate::path::{HostPlatform, directory_key};
-use crate::state::{DialogState, PendingPickEntry, Phase, ScopeState};
-use crate::{REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID};
+use crate::state::{DialogState, MenuState, PendingPickEntry, Phase, ScopeState};
+use crate::{REGISTRY_MENU_TAG_PREFIX, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID};
 
 pub fn register(host: &mut dyn WorkspaceRegistryHost, directory: &str) -> bool {
     let scope = host.active_scope();
@@ -41,9 +41,6 @@ pub fn set_scroll_top(host: &mut dyn WorkspaceRegistryHost, value: f64) -> bool 
         return false;
     }
     let scope = host.active_scope();
-    if let Some(scope_state) = host.registry().scopes.get(&scope) {
-        scope_state.scroll.saved.set(if value.is_finite() && value > 0.0 { value } else { 0.0 });
-    }
     let changed = apply_change(host, &scope, |doc, _| doc.set_scroll_top(value));
     if changed && let Some(scope_state) = host.registry().scopes.get(&scope) {
         let saved = scope_state.phase.document().map_or(0.0, WorkspaceRegistry::scroll_top);
@@ -323,6 +320,7 @@ pub fn add_folder(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
         state.next_token
     };
     let callback_scope = scope.clone();
+    let callback_generation = generation;
     host.registry_mut().pending_picks.push(PendingPickEntry {
         token,
         scope: scope.clone(),
@@ -331,7 +329,11 @@ pub fn add_folder(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
             let Some(directory) = directory else {
                 return;
             };
-            if host.active_scope() != callback_scope || !host.registry_enabled() {
+            if host.active_scope() != callback_scope
+                || !host.registry_enabled()
+                || (callback_generation != 0
+                    && host.registry().scope_generation(&callback_scope) != Some(callback_generation))
+            {
                 return;
             }
             add_folder_in(host, &callback_scope, &directory);
@@ -523,6 +525,12 @@ pub fn open_workspace_menu(
         return;
     }
     let menu = Menu::new(title.to_owned())
+        .tag(format!(
+            "{}:{}:{}",
+            REGISTRY_MENU_TAG_PREFIX,
+            scope.as_str(),
+            generation
+        ))
         .min_width(160.0)
         .item(Item::new("rename", t!("rune.registry.menu.rename")).weak_icon(&rune_theme_opencode::icons::EDIT))
         .item(
@@ -533,11 +541,16 @@ pub fn open_workspace_menu(
     let scope = scope.clone();
     let directory = directory.to_owned();
     let title = title.to_owned();
+    host.registry_mut().menu = MenuState::Owned {
+        scope: scope.clone(),
+        generation,
+    };
     host.open_context_menu(
         menu,
         anchor,
         tx,
         Box::new(move |host, picked, tx| {
+            clear_menu_owner(host, &scope, generation);
             if !is_current(host, &scope, generation) {
                 return;
             }
@@ -548,4 +561,17 @@ pub fn open_workspace_menu(
             }
         }),
     );
+}
+
+fn clear_menu_owner(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope, generation: u64) {
+    let owned = matches!(
+        &host.registry().menu,
+        MenuState::Owned {
+            scope: owned_scope,
+            generation: owned_generation,
+        } if owned_scope == scope && *owned_generation == generation
+    );
+    if owned {
+        host.registry_mut().menu = MenuState::Closed;
+    }
 }

@@ -33,10 +33,6 @@ impl Phase {
             Self::Booted(doc) | Self::BootedDirty(doc) | Self::Ready(doc) => Some(doc),
         }
     }
-
-    pub(crate) fn is_ready(&self) -> bool {
-        matches!(self, Self::Ready(_))
-    }
 }
 
 #[derive(Default)]
@@ -91,6 +87,16 @@ impl ScopeState {
             doc.set_scroll_top(self.scroll.saved.get());
         }
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum MenuState {
+    #[default]
+    Closed,
+    Owned {
+        scope: ServerScope,
+        generation: u64,
+    },
 }
 
 #[derive(Clone, Default)]
@@ -267,6 +273,7 @@ pub(crate) fn drag_step(state: &mut DragState, event: DragEvent<'_>) -> DragEffe
 pub struct State {
     pub(crate) scopes: BTreeMap<ServerScope, ScopeState>,
     pub(crate) dialog: DialogState,
+    pub(crate) menu: MenuState,
     pub(crate) picked: PickedQueue,
     pub(crate) pending_picks: Vec<PendingPickEntry>,
     pub(crate) next_token: u64,
@@ -283,6 +290,7 @@ impl Default for State {
         Self {
             scopes: BTreeMap::new(),
             dialog: DialogState::Closed,
+            menu: MenuState::Closed,
             picked: Rc::new(RefCell::new(Vec::new())),
             pending_picks: Vec::new(),
             next_token: 0,
@@ -345,11 +353,20 @@ impl State {
             != Some(scope);
         if let Some(state) = self.scopes.get(scope) {
             if changed {
+                state.scroll.observed.set(0.0);
                 state.scroll.restore_pending.set(true);
                 state.scroll.restore_issued.set(false);
             }
             state.scroll.restore_armed.set(true);
         }
+    }
+
+    pub(crate) fn clear_rendered(&self) {
+        self.last_rendered.borrow_mut().take();
+    }
+
+    pub(crate) fn rendered(&self, scope: &ServerScope) -> bool {
+        self.last_rendered.borrow().as_ref() == Some(scope)
     }
 
     /// Takes the one-shot scroll restore for a scope that has rendered since its mount or

@@ -355,6 +355,18 @@ impl WorkspaceRegistryHost for App {
             on_pick(app, picked, tx);
         });
     }
+
+    fn dismiss_registry_menu(&mut self, tx: &mut Tx) -> bool {
+        if !self
+            .popup
+            .tag_str()
+            .is_some_and(|tag| tag.starts_with(opencode_feature_workspace_registry::REGISTRY_MENU_TAG_PREFIX))
+        {
+            return false;
+        }
+        crate::popup::dismiss(self, tx);
+        true
+    }
 }
 
 fn open_tab_info(
