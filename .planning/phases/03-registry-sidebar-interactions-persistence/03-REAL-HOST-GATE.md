@@ -72,13 +72,13 @@ Guardrails confirmed: arch-check ok (40 features, 32 crates, 6 root files, 93/94
 - `Test-Path packages/desktop/target/web`: `False` (no served bundle present).
 - No toolchain/package was installed or upgraded in this round.
 
-Therefore the originally anticipated missing `wasm32-unknown-unknown` target is **not** a blocker for `packages/desktop` (its pinned 1.99.1 toolchain has it and `web.ps1 -Check` passed). The served Web real-host gate remains **blocked/pending** by: (a) missing `wasm-bindgen` CLI (must match `Cargo.lock`'s `wasm-bindgen`), and (b) missing served bundle in `packages/desktop/target/web`. In addition, the known Windows/wasm platform fallback risk remains unverified: `HostPlatform::current()` returns `Linux` on `wasm32`, so a Windows server's Windows-style paths may be rejected by `registrable` under Web (`path.rs:22-40`; adapter comment `workspace/registry.rs:28-31`). This risk is a Web-gate caveat, not a pass.
+Therefore the originally anticipated missing `wasm32-unknown-unknown` target is **not** a blocker for `packages/desktop` (its pinned 1.99.1 toolchain has it and `web.ps1 -Check` passed). The served Web real-host gate was initially blocked by: (a) missing `wasm-bindgen` CLI (must match `Cargo.lock`'s `wasm-bindgen`), and (b) missing served bundle in `packages/desktop/target/web`. **Update (later 2026-12-27, see §6):** `wasm-bindgen-cli 0.2.129` was installed and the debug served bundle was built at `packages/desktop/target/web`; Web local-scope localStorage reload was then observed. The known Windows/wasm platform fallback risk was **confirmed in practice**: `HostPlatform::current()` returns `Linux` on `wasm32`, so Windows-style paths selected/registered in Web are rejected by `registrable` (`path.rs:22-40`; adapter comment `workspace/registry.rs:28-31`). This caveat remains a Web-gate limitation, not a full pass.
 
 ---
 
 ## 3. Real-Host Evidence (attended/manual; all items pending or blocked)
 
-**Current overall status:** Native SQLite gate is **partially observed (agent-driven synthetic input; see §4–§5)** and remains `human_needed` overall because the full attended visual/interaction/scope matrix is incomplete; Web localStorage gate is `blocked/pending` (missing `wasm-bindgen` CLI and served bundle); real local + distinct non-local scope gate is `pending (manual/human-attended)`; visual backstops are partly observed (`right-click` and `Shift+F10` menus, row fold) and otherwise `pending (manual/human-attended)`. No full real-host pass is claimed.
+**Current overall status:** Native SQLite gate is **partially observed (agent-driven synthetic input; see §4–§6)** and remains `human_needed` overall because the full attended visual/interaction/scope matrix is incomplete; Web localStorage gate is **partially observed with Windows/wasm platform caveat** (§6 — local scope seeded POSIX fixtures, reload/no-change/scroll/fold/rename/remove/mode-off observed; Windows path registration fails under WASM Linux fallback; Web non-local scope switching not exercised); real local + distinct non-local server scope isolation was **observed on the native host** via a separate HTTP server on port 8799 (§6, synthetic-attendance caveat); visual backstops are partly observed (`right-click`/`Shift+F10` menus, row fold, Rename/Remove dialogs, 1000px Narrow path) and otherwise `pending (manual/human-attended)`. No full real-host pass is claimed.
 
 The §3.1 checklist rows below preserve the original pre-session `pending (manual/human-attended)` labels; observed items from the subsequent agent-driven native session are recorded in §4–§5 and the remaining items are listed there. Same-value/no-change SQL observations must still be paired with the code write-gate audit because SQL only updates a row when `value` differs from the excluded value.
 
@@ -191,10 +191,10 @@ All items in this subsection are **pending (manual/human-attended)** unless an a
 |----------------|--------|
 | Model/Story (`Workspaces/Registry`, headless) | Recorded in section 1 (G1 scroll trigger, no-op guard, fold/order, damaged/legacy/path boundaries); `persists() == false`; not real-host proof. |
 | Build/check | Recorded in section 2 (checks/clippy/build/guardrails 14/14; `web.ps1 -Check` pass diagnostic); not real-host proof. |
-| Real-host — native SQLite full-exit/restart | **partially observed (agent-driven synthetic input, §4–§5)** — seeded cold start, add/auto-expand, rename, remove/restore, drag reorder, collapse/expand, `scrollTop > 0` restore, no-change duplicate/unchanged/cancel session, right-click/Shift+F10 menus and row fold observed on real native host; full manual visual matrix and remaining no-op/theme/RTL/reduced-motion items still pending. |
-| Real-host — Web localStorage reload | **blocked/pending** — missing `wasm-bindgen` CLI and `target/web` served bundle; wasm32 target present in `packages/desktop` 1.99.1 toolchain; Windows/wasm fallback risk unverified; no toolchain install. |
-| Real-host — real local + distinct non-local scope | **pending (manual/human-attended)** — needs second real non-local server. |
-| Visual backstops (narrow/sidebar resize, theme/high-contrast, RTL/LTR, reduced motion) | **pending (manual/human-attended)**. |
+| Real-host — native SQLite full-exit/restart | **partially observed (agent-driven synthetic input, §4–§6)** — seeded cold start, add/auto-expand, rename, remove/restore, drag reorder, collapse/expand, `scrollTop > 0` restore, no-change duplicate/unchanged/cancel session, mode-off unchanged rows, right-click/Shift+F10 menus and row fold observed on real native host; full manual visual matrix and remaining no-op/theme/RTL/reduced-motion items still pending. |
+| Real-host — Web localStorage reload | **partially observed with Windows/wasm caveat (§6)** — `wasm-bindgen-cli 0.2.129` installed, debug served bundle built, local-scope POSIX seed reload/scroll/fold/rename/remove/no-change/mode-off observed in isolated headless Edge; Windows paths from picker rejected because wasm32 uses Linux `HostPlatform` fallback; Web non-local scope switching not exercised; not a full pass. |
+| Real-host — real local + distinct non-local scope | **observed on native host (agent-driven synthetic input, §6)** — local sidecar + separate `opencode serve` HTTP server on port 8799 connected as `remote-8799`; two independent SQLite rows (`workspace-registry.v1` and `http://127.0.0.1:8799\0workspace-registry.v1`), scoped rows/titles/expanded/scrollTop restored on switching, no cross-scope title/order mutation observed; not substituted with two local sidecars. |
+| Visual backstops (narrow/sidebar resize, theme/high-contrast, RTL/LTR, reduced motion) | **partially observed / pending** — 1000px window showed official Narrow path with Registry sidebar hidden cleanly (§6); full 136–640pt sidebar resize, light/dark/high-contrast, RTL/LTR, reduced-motion matrices remain **pending (manual/human-attended)**. |
 
 ---
 
@@ -297,3 +297,62 @@ Executed on the same real native host (`packages/desktop/target/debug/opencode-d
 - Web served localStorage reload gate: **blocked/pending** — missing `wasm-bindgen` CLI matching `Cargo.lock` and absent `packages/desktop/target/web` served bundle; Windows/wasm `HostPlatform::current()` fallback caveat remains unverified; no toolchain was installed.
 - Real local + distinct non-local server scope isolation: **pending (manual/human-attended)** — requires a second real non-local server and scope switching; not substituted with two local/sidecar endpoints.
 - Full visual/interaction matrices: narrow-width/sidebar resize (136–640pt), light/dark/high-contrast themes, RTL/LTR, reduced-motion, complete keyboard Tab/arrow/Home/End/focus restoration matrix, quick-new draft opening (ACT-05), removal reachability via official search/Inbox/deep links (ACT-04), and official project/session untouched assertions remain pending or only partially observed. No full Phase 3 pass is claimed; `03-VERIFICATION.md` remains `human_needed`.
+
+---
+
+## 6. Agent-Driven Extension: Web Bundle, Non-Local Scope, Mode-Off and Narrow-Path Observations (2026-12-27)
+
+All operations below were agent-driven synthetic-input real-host observations, not manual/human-attended acceptance. They do not upgrade model/Story or build/check evidence. No personal paths, credentials, session IDs, or hostnames are recorded; isolated neutral roots were used.
+
+### Toolchain and served Web setup
+
+- Installed `wasm-bindgen-cli v0.2.129` (`cargo install wasm-bindgen-cli --version 0.2.129 --locked`, matching `Cargo.lock`'s `wasm-bindgen 0.2.129`; this was done after the user explicitly asked to complete all feasible verification items).
+- Built the debug served bundle in `packages/desktop` with `pwsh scripts/web.ps1 -Dev -NoServe` → `packages/desktop/target/web` (`app_bg.wasm 212,482,295 bytes`).
+- Served it locally with `pwsh scripts/web.ps1 -NoBuild -Port 8790`; opened in an isolated headless Edge profile with WebGPU/remote debugging at `http://127.0.0.1:8790/?server=http%3A%2F%2F127.0.0.1%3A8799` (password passed for connection, not recorded).
+- Started a second real server via `opencode serve --hostname 127.0.0.1 --port 8799` (a separate HTTP server, not the app sidecar); added it to the isolated native app through Settings → Servers → Add server with neutral name `remote-8799`; it connected healthy and its `ServerKey`/scope was `http://127.0.0.1:8799` (non-local scope, distinct from sidecar/local).
+
+### Native local + distinct non-local scope observations
+
+| Observed check | Result |
+|---|---|
+| Two independent storage keys | Local row `state(name='opencode.global.dat', key='workspace-registry.v1')` hex `776F726B73706163652D72656769737472792E7631`; non-local row `key='http://127.0.0.1:8799\0workspace-registry.v1'` hex `687474703A2F2F3132372E302E302E313A3837393900776F726B73706163652D72656769737472792E7631`. |
+| Independent documents | Local scope had 14 entries (including local `D:/rune-verify/folder-a` title `本地项目A`, order 1, and `folder-b`, `scroll-01`…`scroll-12`); non-local scope had 1 entry (`D:/rune-verify/folder-a`, title `远端项目A`, order 0, createdAt `1798373883114`) with its own `expanded` containing only that directory; `scrollTop` separate (`0` vs local nonzero). |
+| Remote-scope mutations | On `remote-8799`, added `folder-a` via the in-app folder picker and renamed it to `远端项目A`; these writes appeared only in the non-local row; the local row retained `本地项目A` and its 14 entries. |
+| Scope switching | Used Settings → Providers → server switcher (`remote-8799` vs local `此电脑`) to switch active server; each switch restored that scope's own rows/title/expanded view (local showed scroll rows; remote showed only `远端项目A`). Switched local→remote→local→remote and verified the independent documents persisted (`remote updated_at=1798373935287`; local `updated_at=1798373972988` after window resize/scope roundtrip; local `scrollTop=288.83331298828125`, remote `scrollTop=0`). No cross-scope title/order mutation was observed. |
+
+### Native mode-off zero-write observation
+
+| Observed check | Result |
+|---|---|
+| Disable Custom sidebar | Switched Layout card to `侧边栏`; `settings.v3.navigation.mode = "sessions"`; official sidebar showed `最近` session list instead of Registry rows. |
+| Registry rows after mode-off exit | Both Registry rows retained exact earlier SHA-256/updated_at: local `updated_at=1798373972988`, SHA-256 `3686664dd3dfd1dec2777119996d05049fd74993c395d6b4e32342b942d283c3`; remote `updated_at=1798373935287`, SHA-256 `a18e1179ba5fa5bb80f1f77f77630b87e6bad8523ebedb221916a70c4eb4d46e`. |
+| Mode-off cold start/no-change exit | Relaunched with mode `sessions` and closed normally without changes; both Registry rows remained byte-identical and `settings.v3.navigation.mode` stayed `sessions` (zero Registry writes; read zero verified by code audit `lib.rs:330-338`, no read trace). |
+| Restore | Switched back to `自定义侧边栏`; `settings.v3.navigation.mode = "registry"` persisted; Registry rows still present. |
+
+### Web local-scope localStorage observations (built served bundle)
+
+| Observed check | Result |
+|---|---|
+| Seed + cold start | Seeded `localStorage['opencode.global.dat:workspace-registry.v1']` with neutral POSIX fixtures `/work/alpha`, `/work/beta`, `/work/gamma`; after reload the Web sidebar rendered Alpha/Beta/Gamma and the seeded localStorage value stayed byte-identical (no overwrite). |
+| POSIX overflow + scroll | Seeded 14 neutral POSIX entries `/work/alpha`, `/work/beta`, `/work/scroll-01`…`/work/scroll-12` all expanded; after wheel scroll, localStorage persisted `scrollTop=361.5`; after reload the same nonzero `scrollTop` restored and the sidebar showed `scroll-04`…`scroll-12`. |
+| Fold persistence / no-change reload | Clicked the `scroll-12` row header in Web → chevron collapsed, after write-behind (`~4s`) localStorage `expanded` lost `/work/scroll-12` and `scrollTop` became `334.5`; reload restored collapsed row and byte-identical localStorage (`len=1479`, SHA-256 `1571d50c2f3fd598e8ac37f17d39c14d8a41b18333ad79bb07813a1bd09d615e`), also unchanged after another no-change reload. |
+| Rename dialog | Web more menu → Rename dialog for `scroll-12` opened prefilled/selected; typed `Web-12`, Enter; after write-behind localStorage entry title persisted `Web-12` while order/createdAt/expanded state stayed intact. |
+| Remove confirm | Web more menu → `移除工作区` opened the overlay with sidebar-only explanation (`仅从自定义侧边栏移除 Web-12…`); confirming set `removedAt=1798374849430`, removed `/work/scroll-12` from `expanded`, left title/order/createdAt, updated `scrollTop=303.5`; localStorage length 1504 and persisted across reload. |
+| Web mode-off | Set `settings.v3.navigation.mode='sessions'` via localStorage and reloaded: official `最近` sidebar shown; both `opencode.global.dat:workspace-registry.v1` (len 1504, SHA-256 `402dab9a83eebd84e7f25f2e6eafd23970882a270085552cc84aa1bf135d8c22`) and seeded non-local key (len 268, SHA-256 `852005c77a15c93c693b28abd7dd686158a2262f8ab67faf0ea39c9ed017ae18`) stayed byte-identical; restoring registry mode re-rendered the retained document. |
+| Windows path registration caveat (confirmed) | On Web with the Windows-hosted server, the in-app picker showed Windows paths; selecting/entering `D:\rune-verify\folder-a` closed without adding an entry (`entryCount` stayed 14 and localStorage bytes/len unchanged). This matches `HostPlatform::current() -> Linux` on `wasm32`: `registrable` (`path.rs:70-95`) rejects Windows drive/UNC paths on wasm32, so the known platform fallback risk is real, not merely hypothetical. |
+| Web non-local scope | The seeded non-local key `opencode.global.dat:http://127.0.0.1:8799\0workspace-registry.v1` stayed untouched while the Web page server scope was local; switching the Web app to a distinct non-local server scope was **not exercised** (remains pending/blocked for full Web scope-isolation pass). |
+
+### Visual/interaction observations added
+
+| Observed check | Result |
+|---|---|
+| Native Narrow path at 1000×900 | Resized native app to 1000×900; Registry sidebar hid and the official Narrow layout header (`menu` + `新建会话`) appeared with Settings content cleanly laid out; no overflow/clipping observed in that transition. Full 136–640pt sidebar resize and standard↔narrow matrices remain pending. |
+| Dialog/row interactions | Rename dialog prefilled/selected and Escape/Enter cancel/unchanged-save observed on native; Remove dialog explanation/取消/danger button and Escape observed; Web Rename/Remove dialogs mirrored the overlay behavior; row header click toggles fold in both native and Web; right-click and `Shift+F10` open the row menu on native. |
+
+### Still pending / blocked after §6
+
+- Native SQLite remaining boundary/no-change probes not yet observed: repeated remove of already-removed row, invalid/malformed path picker input, exact same-value scroll/collapse triggers, empty/whitespace rename Save-disabled visual state, `BootedDirty` early-edit-before-Ready flow, scroll restore clamp boundary `IN-03` with late content height, and quick-new draft opening (ACT-05).
+- Removal reachability via official search/Inbox/deep links (ACT-04) and official project/session untouched assertions remain pending (no sessions populated in the isolated scratch dirs; requires official session fixtures/real sessions).
+- Web non-local scope switching; Windows/wasm HostPlatform fallback fix/limitation record; full visual matrices (light/dark/high-contrast, RTL/LTR, reduced motion, full 136–640pt sidebar resize, focus restore matrix, a11y tree).
+- Phase 4 session projection/status/time implementation and verification are not executed at current HEAD (planning docs only per §prior session); Phase 5 acceptance/HIST evidence records remain to be executed.
+- `03-VERIFICATION.md` remains `human_needed`; no full Phase 3 real-host pass is claimed.
