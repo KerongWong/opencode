@@ -306,16 +306,21 @@ impl WorkspaceRegistry {
         true
     }
 
-    /// Writes visible rows' `order = index`, leaving removed and unlisted records unchanged.
+    /// Writes contiguous visible rows' `order = index` over valid unique input directories,
+    /// leaving removed and unlisted records unchanged.
     pub fn apply_order(&mut self, ordered_directories: &[String], platform: HostPlatform) -> bool {
         let mut positions = BTreeMap::new();
-        for (index, directory) in ordered_directories.iter().enumerate() {
+        let mut next = 0.0_f64;
+        for directory in ordered_directories {
             if !registrable(directory, platform) {
                 continue;
             }
-            positions
-                .entry(directory_key(directory, platform))
-                .or_insert(index as f64);
+            let key = directory_key(directory, platform);
+            if positions.contains_key(&key) {
+                continue;
+            }
+            positions.insert(key, next);
+            next += 1.0;
         }
         let mut changed = false;
         for entry in &mut self.entries {
