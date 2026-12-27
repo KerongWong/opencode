@@ -273,6 +273,9 @@ fn reset(s: &mut App) {
                     { "directory": unnormalized_delta, "title": "Normalized delta", "order": 8, "createdAt": 90 },
                     { "directory": " C:\\work", "title": "Leading space", "order": 9, "createdAt": 100 },
                     { "directory": "c:\\work \\", "title": "Trailing space", "order": 10, "createdAt": 110 },
+                    { "directory": "\\\\?\\C:\\work", "title": "Extended path", "order": 11, "createdAt": 120 },
+                    { "directory": "\\\\.\\pipe", "title": "Device path", "order": 12, "createdAt": 130 },
+                    { "directory": "//C:/work", "title": "Pseudo UNC", "order": 13, "createdAt": 140 },
                 ],
                 "expanded": {
                     (alpha_key): true,
@@ -407,8 +410,12 @@ fn view(s: &App, p: &Pal) -> El {
     let expanded_posix_raw = "/work//delta/";
     let expanded_win = directory_key(expanded_win_raw, HostPlatform::Win32);
     let expanded_posix = directory_key(expanded_posix_raw, HostPlatform::Linux);
+    let device_paths_rejected = !registrable("\\\\?\\C:\\work", HostPlatform::Win32)
+        && !registrable("\\\\.\\pipe", HostPlatform::Win32)
+        && !registrable("//C:/work", HostPlatform::Win32)
+        && !registrable("\\\\?\\UNC\\server\\share", HostPlatform::Win32);
     let path_boundaries = format!(
-        "Win32: c:\\work\\ → {win_work} (default title {})\nWin32: C:/ → {win_root} (default title {})\nWin32: \\\\server\\share → {unc} (default title {})\nWin32: d:\\work\\\\alpha\\ → {win_nested} (default title {})\nWin32: c:\\work \\ → {win_trailing} (default title [{}] keeps trailing space)\nPOSIX: /work//alpha/ → {posix_alpha} (default title {}); /work/Alpha and /work/alpha stay distinct\nPOSIX: /work/alpha  → {posix_trailing} (default title [{}]); distinct key from /work/alpha: {posix_trailing_distinct}\nPOSIX: / → {posix_root} (default title {})\nLeading-space paths rejected (not absolute): {leading_space_rejected}\nExpanded raw keys normalized: Win32 {expanded_win_raw} → {expanded_win}; POSIX {expanded_posix_raw} → {expanded_posix}\nRejected: relative/path, empty, whitespace-only; duplicate normalized key keeps the first valid record",
+        "Win32: c:\\work\\ → {win_work} (default title {})\nWin32: C:/ → {win_root} (default title {})\nWin32: \\\\server\\share → {unc} (default title {})\nWin32: d:\\work\\\\alpha\\ → {win_nested} (default title {})\nWin32: c:\\work \\ → {win_trailing} (default title [{}] keeps trailing space)\nPOSIX: /work//alpha/ → {posix_alpha} (default title {}); /work/Alpha and /work/alpha stay distinct\nPOSIX: /work/alpha  → {posix_trailing} (default title [{}]); distinct key from /work/alpha: {posix_trailing_distinct}\nPOSIX: / → {posix_root} (default title {})\nLeading-space paths rejected (not absolute): {leading_space_rejected}\nWin32 device/extended/pseudo UNC rejected: {device_paths_rejected}\nExpanded raw keys normalized: Win32 {expanded_win_raw} → {expanded_win}; POSIX {expanded_posix_raw} → {expanded_posix}\nRejected: relative/path, empty, whitespace-only; duplicate normalized key keeps the first valid record",
         default_title(&win_work),
         default_title(&win_root),
         default_title(&unc),

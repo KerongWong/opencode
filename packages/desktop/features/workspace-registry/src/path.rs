@@ -54,8 +54,8 @@ pub fn registrable(raw: &str, platform: HostPlatform) -> bool {
     }
     match platform {
         HostPlatform::Win32 => {
-            let folded: Vec<char> = raw.chars().map(|c| if c == '\\' { '/' } else { c }).collect();
-            let bytes = folded.iter().collect::<String>().into_bytes();
+            let folded = raw.replace('\\', "/");
+            let bytes = folded.as_bytes();
             let drive_absolute = bytes.len() >= 2
                 && bytes[0].is_ascii_alphabetic()
                 && bytes[1] == b':'
@@ -63,12 +63,21 @@ pub fn registrable(raw: &str, platform: HostPlatform) -> bool {
             if drive_absolute {
                 return true;
             }
-            let text: String = folded.into_iter().collect();
-            let Some(rest) = text.strip_prefix("//") else {
+            let Some(rest) = folded.strip_prefix("//") else {
                 return false;
             };
             let mut parts = rest.split('/').filter(|part| !part.is_empty());
-            parts.next().is_some() && parts.next().is_some()
+            let Some(server) = parts.next() else {
+                return false;
+            };
+            let Some(share) = parts.next() else {
+                return false;
+            };
+            // Win32 device/extended namespaces (`\\?\...`, `\\.\...`) and pseudo UNCs with a
+            // drive or stream in place of a server/share are malformed roots, not shares.
+            let malformed = matches!(server, "?" | ".") || server.contains(':')
+                || matches!(share, "?" | ".") || share.contains(':');
+            !malformed
         }
         HostPlatform::Darwin | HostPlatform::Linux => raw.starts_with('/'),
     }
