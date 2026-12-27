@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 2
 current_phase_name: Custom Sidebar Layout Mode & Navigation Surface
 status: executing
-stopped_at: Phase 2 context gathered
-last_updated: "2026-12-27T06:09:03.835Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-12-27T06:28:30Z"
 last_activity: 2026-12-27
-last_activity_desc: Phase 1 complete, transitioned to Phase 2
+last_activity_desc: Phase 2 plan 02-01 complete; Phase 2 complete, ready for verification
 state_head: 32fbfb1744d7b5b66ea9cc3a1eb1c6e34434a504
 progress:
   total_phases: 5
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 2
-  completed_plans: 1
+  completed_plans: 2
 milestone_name: Custom Sidebar Core
 ---
 
@@ -24,27 +24,28 @@ milestone_name: Custom Sidebar Core
 See: .planning/PROJECT.md (updated 2026-12-27)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Phase 1: Feature Crate Foundation & Registry Model
+**Current focus:** Phase 3: Registry Sidebar Interactions & Persistence
 
 ## Current Position
 
-Phase: 2 (Custom Sidebar Layout Mode & Navigation Surface) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-27 — Phase 1 complete, transitioned to Phase 2
+Phase: 2 (Custom Sidebar Layout Mode & Navigation Surface) — COMPLETE / READY FOR VERIFICATION
+Plan: 1 of 1 complete (02-01-SUMMARY.md)
+Status: Phase complete, ready for verify-work
+Last activity: 2026-12-27 — Phase 2 plan 02-01 completed
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 1
-- Average duration: 0 min
-- Total execution time: 0.0 hours
+- Total plans completed: 2
+- Average duration: 15 min
+- Total execution time: 0.5 hours
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 1 | 1 | - | - |
+| 2 | 1 | 19 min | 19 min |
 
 **Recent Trend:**
 - Last 5 plans: none
@@ -56,6 +57,7 @@ Last activity: 2026-12-27 — Phase 1 complete, transitioned to Phase 2
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 01 P01 | 10 min | 3 tasks | 3 files |
+| Phase 02 P01 | 19 min | 3 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -71,6 +73,9 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Planning]: Approach B phases = Phase 1 Slice 0, Phase 2 Slice 1 layout/nav shell, Phase 3 Slice 1 sidebar+persistence+early real-host gate, Phase 4 Slice 2 core, Phase 5 Slice 4 acceptance/HIST/evidence.
 - [Phase 01]: Accepted A1: platform-aware decode normalizes accepted entry.directory spelling immediately per REG-01 while preserving D-05 first-valid-wins and D-03 tolerant recovery.
 - [Phase 01]: Found actions.rs::set_scroll_top reports changed=false while changing scrollTop; not fixed because actions.rs is outside Phase 1 planned files; flagged for Phase 3/real-host persistence gate.
+- [Phase 02]: G1 pick_mode order fixed to change_settings → sync_tab_layout → conditional open_sidebar only when entering Registry; G4 reverted home_search and uses_drafts_section to recent_list() only while retaining needs_inbox_requests, notification reveal, and sidebar snapshot gates.
+- [Phase 02]: Registry stamp includes active-scope scroller gutter; open-tab snapshot filters closing tabs and projects loaded session titles for rune.session.untitled fallback; registry-list-content wraps every list branch including both-empty; adapter boundaries documented as Phase 4 follow-ups.
+- [Phase 02]: Phase 2 evidence is headless Story/fixture observation + code audit + build/check/guardrails only; no real-host persistence/restart/scope-isolation claim and no automated tests added.
 
 ### Pending Todos
 
@@ -94,6 +99,6 @@ Items acknowledged and deferred for this round:
 
 ## Session Continuity
 
-Last session: 2026-12-27T05:29:39.885Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-custom-sidebar-layout-mode-navigation-surface/02-CONTEXT.md
+Last session: 2026-12-27T06:28:30Z
+Stopped at: Completed 02-01-PLAN.md
+Resume file: None

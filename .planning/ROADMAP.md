@@ -11,7 +11,7 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
 - Decimal phases (x.1, x.2): Urgent insertions (marked with INSERTED)
 
 - [x] **Phase 1: Feature Crate Foundation & Registry Model** - Buildable isolated crate, path normalization, tolerant decode, locked remove no-op semantics, and registered Story. (completed 2026-12-27)
-- [ ] **Phase 2: Custom Sidebar Layout Mode & Navigation Surface** - Default-off third layout mode, settings search/persistence, official shell reuse, `NavSurface::Registry` contract, A-1 Open tabs strip, and thin host adapter.
+- [x] **Phase 2: Custom Sidebar Layout Mode & Navigation Surface** - Default-off third layout mode, settings search/persistence, official shell reuse, `NavSurface::Registry` contract, A-1 Open tabs strip, and thin host adapter. (completed 2026-12-27)
 - [ ] **Phase 3: Registry Sidebar Interactions & Persistence** - Workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, server-scope isolation, and early real-host persistence gate.
 - [ ] **Phase 4: Session Projection, Status & Relative Time** - Exact-directory root sessions, event refresh, official read-only status projection/icons, and relative time.
 - [ ] **Phase 5: Retained-Scope Acceptance & HIST Regression** - Verify retained A1–A7/A9/A12–A14/A11 fold-scroll + A-1, HIST regression-only, three evidence classes, and deferred record.
@@ -41,7 +41,8 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
   3. Custom mode reuses the official sidebar shell and top actions (new session, home, search sessions, automations, width drag/collapse/hover peek, title bar, window controls) and replaces only the list content area; narrow layouts keep the official narrow path and return to the custom list at standard width; empty registry shows only the empty hint and “Add local folder” action (SET-05, SET-06, UI-01).
   4. `NavSurface::Registry` is explicitly dispatched across all navigation consumption points: visible/focus order is A-1 Open tabs strip (current active server's open drafts and saved session tabs in official rendered order, active highlight, always visible regardless of workspace state, refreshed on tab/route/server changes) → workspace rows; keyboard Up/Down/Home/End/Enter/Space and Shift+F10 work; each official UID appears at most once in `nav_order`; `nav_current`/`nav_select_now`/`nav_select_uid` resolve official UIDs; multi-select/pinned shortcut numbering is disabled in Registry mode; Open tabs activation uses official focus/open flow without creating server sessions or writing Registry; sidebar region cache/stamp inputs prevent whole-list rebuilds on streaming or other-server changes (UI-01, X-01, PLUGIN-05).
   5. Host integration is a thin object-safe `WorkspaceRegistryHost` adapter (active scope/platform/clock/persists/route/active tab, StoragePort hydration gate `Waiting → Booted → BootedDirty → Ready`, folder picker, `open_draft_in`, `open_session`, `focus_open_tab`, open-tabs snapshot, UI host capabilities) carrying no business rules; new custom copy has at least `en` and `zh` i18n keys; official semantics remain unchanged and core touch surface stays at registration/dispatch/settings/i18n increments (PLUGIN-03, PLUGIN-04, PLUGIN-05, X-04).
-**Plans**: TBD
+**Plans**: 1/1 plans complete
+- [x] 02-01-PLAN.md
 **UI hint**: yes
 
 ### Phase 3: Registry Sidebar Interactions & Persistence
@@ -98,7 +99,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Feature Crate Foundation & Registry Model | 1/1 | Complete    | 2026-12-27 |
-| 2. Custom Sidebar Layout Mode & Navigation Surface | 0/TBD | Not started | - |
+| 2. Custom Sidebar Layout Mode & Navigation Surface | 1/1 | Complete    | 2026-12-27 |
 | 3. Registry Sidebar Interactions & Persistence | 0/TBD | Not started | - |
 | 4. Session Projection, Status & Relative Time | 0/TBD | Not started | - |
 | 5. Retained-Scope Acceptance & HIST Regression | 0/TBD | Not started | - |

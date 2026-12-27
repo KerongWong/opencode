@@ -9,11 +9,11 @@
 
 ### Plugin Isolation (PLUGIN)
 
-- [ ] **PLUGIN-01**: New capability is default-off; when "Custom sidebar" is not selected, official sidebar, session list, Project state, existing settings fields, storage document reads/writes, and shortcuts behave with zero change (PRD §6.1 A13; no Registry reads/writes).
+- [x] **PLUGIN-01**: New capability is default-off; when "Custom sidebar" is not selected, official sidebar, session list, Project state, existing settings fields, storage document reads/writes, and shortcuts behave with zero change (PRD §6.1 A13; no Registry reads/writes).
 - [x] **PLUGIN-02**: Registry model, path normalization, state machines, persistence coordination, view-data building, and UI helpers live in isolated crate `packages/desktop/features/workspace-registry` (`opencode-feature-workspace-registry`) satisfying `#![forbid(unsafe_code)]`, zero cross-feature dependencies, single file ≤800 lines; runtime state in `StateSlots`, no new `struct App` fields.
-- [ ] **PLUGIN-03**: Thin adapters under `apps/desktop/src` implement object-safe `WorkspaceRegistryHost` trait wiring: active server scope, platform, clock, persistence switch, official `StoragePort`, `open_draft_in`, dialog/theme/feedback capabilities; adapters carry no business rules.
-- [ ] **PLUGIN-04**: Do not change official project/session state machines or existing settings field semantics; only setting change is SET-02's layout value; Registry mutations write only the independent storage document; `@` short paths only change display and do not touch `packages/core`, Protocol, Server, model prompt input, or TUI (`@` implementation itself is deferred per CR-01).
-- [ ] **PLUGIN-05**: Core existing-file changes stay at the minimal touch surface (registration, dispatch, setting item, i18n increments only); do not copy/fork official `shell/navigation` list, session row, status derivation, modal, and routing code into the feature.
+- [x] **PLUGIN-03**: Thin adapters under `apps/desktop/src` implement object-safe `WorkspaceRegistryHost` trait wiring: active server scope, platform, clock, persistence switch, official `StoragePort`, `open_draft_in`, dialog/theme/feedback capabilities; adapters carry no business rules.
+- [x] **PLUGIN-04**: Do not change official project/session state machines or existing settings field semantics; only setting change is SET-02's layout value; Registry mutations write only the independent storage document; `@` short paths only change display and do not touch `packages/core`, Protocol, Server, model prompt input, or TUI (`@` implementation itself is deferred per CR-01).
+- [x] **PLUGIN-05**: Core existing-file changes stay at the minimal touch surface (registration, dispatch, setting item, i18n increments only); do not copy/fork official `shell/navigation` list, session row, status derivation, modal, and routing code into the feature.
 - [x] **PLUGIN-06**: Behavior does not rely on private environment variables or local absolute paths; do not log personal paths/credentials/real session IDs to diagnostics or logs.
 - [x] **PLUGIN-07**: Provide a registered interactive fixture/Story (e.g. `Workspaces/Registry`) covering registration, rename, remove, restore, sort, collapse, status, time, unavailable, empty states; do not treat Story as real-host persistence evidence. (Unavailable-state fixture is deferred with REG-10.)
 - [x] **PLUGIN-08**: No new third-party dependencies in the core crate; feature depends only on existing kernel/platform/kit/ui layer crates; any generic editor/label display capability must be a separate minimal reusable interface; pinned `anomalyco/rune` version unchanged.
@@ -21,13 +21,13 @@
 
 ### Settings & Layout (SET)
 
-- [ ] **SET-01**: Add third layout option in Settings → Preferences → General → Layout named “自定义侧边栏” / `Custom sidebar`, alongside “标签页” and “侧边栏”, with same group title, card size, selected state, keyboard, and focus interaction (PRD §6.1 A1).
-- [ ] **SET-02**: Option persists as third layout value `newNavigation.mode = "registry"` (existing `tabs`/`sessions` values unchanged, old config compatible; unknown value or missing field falls back to official default layout), default off; does not overwrite `sidebar_sort` or other official settings; selecting this mode makes `effective_tab_layout` use vertical sidebar layout.
-- [ ] **SET-03**: Selecting "Custom sidebar" enters vertical sidebar layout (same geometry as `Sessions`) and shows sidebar (expands if previously collapsed); official `Tabs`/`Sessions` branches unchanged and restore their corresponding official view when switched away; switching back retains its Registry and view state.
-- [ ] **SET-04**: Settings search finds the option via title/description/keywords such as “自定义侧边栏”, “工作区”, “自定义侧栏”, `custom sidebar`, `workspace registry`, and locates the layout row after selection.
-- [ ] **SET-05**: Custom mode reuses official sidebar shell: top actions (new session, home, search sessions, automations), sidebar width drag/collapse/hover peek, title bar, and window controls unchanged; only the list content area below top actions is replaced.
-- [ ] **SET-06**: Narrow window/layout still uses official narrow path (do not force custom list into narrow drawer); when window returns to standard width and mode is Custom sidebar, show custom list; touch/mobile narrow layout follows existing official behavior.
-- [ ] **REQ-layout-settings-entry**: Add a custom sidebar settings entry in Desktop Settings → Preferences → General → Layout at the marked location (`sidebar-settings-place.png`).
+- [x] **SET-01**: Add third layout option in Settings → Preferences → General → Layout named “自定义侧边栏” / `Custom sidebar`, alongside “标签页” and “侧边栏”, with same group title, card size, selected state, keyboard, and focus interaction (PRD §6.1 A1).
+- [x] **SET-02**: Option persists as third layout value `newNavigation.mode = "registry"` (existing `tabs`/`sessions` values unchanged, old config compatible; unknown value or missing field falls back to official default layout), default off; does not overwrite `sidebar_sort` or other official settings; selecting this mode makes `effective_tab_layout` use vertical sidebar layout.
+- [x] **SET-03**: Selecting "Custom sidebar" enters vertical sidebar layout (same geometry as `Sessions`) and shows sidebar (expands if previously collapsed); official `Tabs`/`Sessions` branches unchanged and restore their corresponding official view when switched away; switching back retains its Registry and view state.
+- [x] **SET-04**: Settings search finds the option via title/description/keywords such as “自定义侧边栏”, “工作区”, “自定义侧栏”, `custom sidebar`, `workspace registry`, and locates the layout row after selection.
+- [x] **SET-05**: Custom mode reuses official sidebar shell: top actions (new session, home, search sessions, automations), sidebar width drag/collapse/hover peek, title bar, and window controls unchanged; only the list content area below top actions is replaced.
+- [x] **SET-06**: Narrow window/layout still uses official narrow path (do not force custom list into narrow drawer); when window returns to standard width and mode is Custom sidebar, show custom list; touch/mobile narrow layout follows existing official behavior.
+- [x] **REQ-layout-settings-entry**: Add a custom sidebar settings entry in Desktop Settings → Preferences → General → Layout at the marked location (`sidebar-settings-place.png`).
 
 ### Registry Model & Persistence (REG)
 
@@ -44,7 +44,7 @@
 
 ### Sidebar & Session Projection (UI)
 
-- [ ] **UI-01**: In custom mode, official sidebar list area is replaced by Registry list (hover/focus/scroll/virtualization/spacing follow official list visual spec); top official action area and sidebar chrome preserved; with no registered rows show empty-state explanation and “Add local folder” button. (A-1 Open tabs strip exception: a compact strip at the top of the list area, shown only when current active server has open tabs, showing all open drafts incl. blank/contentful and all open saved session tabs in official rendered order with active highlight; visible regardless of workspace collapsed/removed/unregistered; refreshes on open-tab set/title/route/server changes; activation uses official focus/open flow without creating server session, writing official projects, or mutating Registry order/collapse/title.)
+- [x] **UI-01**: In custom mode, official sidebar list area is replaced by Registry list (hover/focus/scroll/virtualization/spacing follow official list visual spec); top official action area and sidebar chrome preserved; with no registered rows show empty-state explanation and “Add local folder” button. (A-1 Open tabs strip exception: a compact strip at the top of the list area, shown only when current active server has open tabs, showing all open drafts incl. blank/contentful and all open saved session tabs in official rendered order with active highlight; visible regardless of workspace collapsed/removed/unregistered; refreshes on open-tab set/title/route/server changes; activation uses official focus/open flow without creating server session, writing official projects, or mutating Registry order/collapse/title.)
 - [ ] **UI-02**: Workspace row shows folder icon (distinguishes expand/collapse or unavailable), local display title (`dir="auto"`, single-line truncation, long title not squeezing trailing actions/status), optional count/activity overview; right side provides low-emphasis quick new-session icon button and more-actions menu button with hover/focus emphasis, touch always visible, localized tooltip, aria-label, focus ring, without changing row width; consistent highlight/ancestor indicator for currently open/selected session; unavailable warning icon/text/tooltip (deferred with REG-10); clicking header toggles expand/collapse (unavailable disables expand but keeps menu/drag/rename/remove); header supports keyboard focus and activation.
 - [ ] **UI-03**: Row sessions match exact directory equality: only root sessions under that workspace directory (`parentID == null`, no sub-sessions, no subdirectory sessions, no cross-server, no archived sessions); sorted by recent activity/update desc, max 50, no cursor pagination; rows with no sessions remain with empty state. Reuse existing session snapshot/event channel or equivalent read-only query, no official session state machine modification; server switch shows only corresponding server sessions. Lazy load once on expanding a row with no data and available directory without blocking row render; collapsed rows keep no active polling. Event incremental refresh: `session.created` matches visible rows by directory; archive/unarchive/delete/rename refresh only related rows; unmatched pure-ID events ignored with no global full-table rescan; `session.deleted` removes row session before refresh; activity events coalesce same microtask/batch refresh per row and ignore `reason == "shutdown"` interrupts; reconnect reloads full table and probes availability (probe deferred with REG-10).
 - [ ] **UI-04**: Expand/collapse is uniquely driven by Registry `expanded` for `aria-expanded`, chevron direction, and content visibility; unavailable never expands; `open = expanded && !unavailable` (unavailable clause deferred with REG-10; current round uses `open = expanded`).
@@ -87,10 +87,10 @@
 
 ### Cross-Cutting (X)
 
-- [ ] **X-01**: Follow `packages/desktop` performance guardrails: do not recompute entire sidebar on every streaming content change; isolate by row/input stamp or memo; bounded recyclable caches; no persistent high-cost effects; no extra polling/wakeups when idle; sidebar/tab switching stays instant; no unbounded fields on hot structures.
+- [x] **X-01**: Follow `packages/desktop` performance guardrails: do not recompute entire sidebar on every streaming content change; isolate by row/input stamp or memo; bounded recyclable caches; no persistent high-cost effects; no extra polling/wakeups when idle; sidebar/tab switching stays instant; no unbounded fields on hot structures.
 - [ ] **X-02**: All interactions support keyboard operation and visible focus; menus, dialogs, collapse, status, time, empty state, unavailable state have correct semantic roles and accessible names; color not sole information; reduced-motion mode usable.
 - [ ] **X-03**: Semantic theme tokens only (background, text, border, status colors); adapt to light/dark/high-contrast themes; RTL/LTR direction correct for layout, truncation, icon flipping, path/title direction (title/content auto direction, path LTR semantics).
-- [ ] **X-04**: New custom copy added to supported languages under `crates/opencode-i18n/locales/rune` (at least `en` base keys + `zh` Chinese keys); session copy/revert reuses official existing copy keys without changing values; params/plurals follow existing i18n mechanism; no hardcoded Chinese in components.
+- [x] **X-04**: New custom copy added to supported languages under `crates/opencode-i18n/locales/rune` (at least `en` base keys + `zh` Chinese keys); session copy/revert reuses official existing copy keys without changing values; params/plurals follow existing i18n mechanism; no hardcoded Chinese in components.
 - [ ] **X-05**: User operation failures give non-blocking feedback; storage read/write failures, directory probe failures, missing sessions, server disconnect do not crash; never silently delete registry records; failures do not pollute UI state.
 - [ ] **X-06**: Do not record real local paths in telemetry/diagnostics/log default output; copy only responds to explicit user action; no new untrusted network requests; local storage saves only Registry-needed fields; docs/tests/Story examples use neutral paths (e.g. `D:\work\alpha`, `/work/alpha`), with no personal directories, real session IDs, credentials, or tailnet hostnames.
 - [ ] **X-07**: `packages/desktop` adds no automated tests; verify only via build, `--fixture`/Story, live interaction, real-host manual observation; distinguish “model/Story evidence”, “build/check evidence”, and “real-host evidence” and never upgrade across classes; real native SQLite restart, Web localStorage reload, and server scope isolation must be proven by real-host acceptance records.
@@ -99,7 +99,7 @@
 
 - [ ] **VIS-01**: Follow official Rune sidebar and settings design language (spacing, font sizes, 14/16pt linear icon style, radii, dividers, theme tokens); workspace rows, session rows, menus, and dialogs match official UI look, no separate reskin style.
 - [ ] **VIS-02**: Clear hierarchy between workspace header and session rows (indent/guide lines/title weight/muted time and secondary actions); status icons small and clear; action buttons low-emphasis and strengthen naturally on hover/focus without row-height or text-position jump; empty/unavailable states well-spaced with concise explanation.
-- [ ] **VIS-03**: New “Custom sidebar” card reuses existing card size, selected state, and focus style; preview diagram is clearly distinct from Tabs/Sidebar; three cards align in same layout row without overflow or label squeezing at narrow widths.
+- [x] **VIS-03**: New “Custom sidebar” card reuses existing card size, selected state, and focus style; preview diagram is clearly distinct from Tabs/Sidebar; three cards align in same layout row without overflow or label squeezing at narrow widths.
 - [ ] **VIS-04**: Dialogs use official `DialogSize` preset, unified button order and danger styling; hover/press/selected/drag/collapse feedback consistent with official and smooth, respecting reduced motion; clear in light/dark/high-contrast themes with no truncation, occlusion, or baseline misalignment.
 
 ## v2 Requirements (Deferred — Not in Current Roadmap)
@@ -166,21 +166,21 @@ All 68 current-round v1 requirements map to exactly one phase. Deferred v2 requi
 | REG-07 | Phase 1 | Complete |
 | REG-08 | Phase 1 | Complete |
 | REQ-plugin-isolation | Phase 1 | Complete |
-| PLUGIN-01 | Phase 2 | Pending |
-| PLUGIN-03 | Phase 2 | Pending |
-| PLUGIN-04 | Phase 2 | Pending |
-| PLUGIN-05 | Phase 2 | Pending |
-| SET-01 | Phase 2 | Pending |
-| SET-02 | Phase 2 | Pending |
-| SET-03 | Phase 2 | Pending |
-| SET-04 | Phase 2 | Pending |
-| SET-05 | Phase 2 | Pending |
-| SET-06 | Phase 2 | Pending |
-| UI-01 | Phase 2 | Pending |
-| VIS-03 | Phase 2 | Pending |
-| X-01 | Phase 2 | Pending |
-| X-04 | Phase 2 | Pending |
-| REQ-layout-settings-entry | Phase 2 | Pending |
+| PLUGIN-01 | Phase 2 | Complete |
+| PLUGIN-03 | Phase 2 | Complete |
+| PLUGIN-04 | Phase 2 | Complete |
+| PLUGIN-05 | Phase 2 | Complete |
+| SET-01 | Phase 2 | Complete |
+| SET-02 | Phase 2 | Complete |
+| SET-03 | Phase 2 | Complete |
+| SET-04 | Phase 2 | Complete |
+| SET-05 | Phase 2 | Complete |
+| SET-06 | Phase 2 | Complete |
+| UI-01 | Phase 2 | Complete |
+| VIS-03 | Phase 2 | Complete |
+| X-01 | Phase 2 | Complete |
+| X-04 | Phase 2 | Complete |
+| REQ-layout-settings-entry | Phase 2 | Complete |
 | REG-03 | Phase 3 | Pending |
 | REG-05 | Phase 3 | Pending |
 | REG-06 | Phase 3 | Pending |
