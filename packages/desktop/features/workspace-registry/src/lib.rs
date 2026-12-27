@@ -253,8 +253,7 @@ fn drain_picked(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
         };
         if !host.registry_enabled()
             || host.active_scope() != pending.scope
-            || (pending.generation != 0
-                && host.registry().scope_generation(&pending.scope) != Some(pending.generation))
+            || host.registry().scope_generation(&pending.scope) != Some(pending.generation)
         {
             continue;
         }

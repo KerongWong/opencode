@@ -333,8 +333,7 @@ pub fn add_folder(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
             };
             if host.active_scope() != callback_scope
                 || !host.registry_enabled()
-                || (callback_generation != 0
-                    && host.registry().scope_generation(&callback_scope) != Some(callback_generation))
+                || host.registry().scope_generation(&callback_scope) != Some(callback_generation)
             {
                 return;
             }
