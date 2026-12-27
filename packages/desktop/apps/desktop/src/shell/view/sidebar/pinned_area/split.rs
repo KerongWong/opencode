@@ -130,6 +130,7 @@ fn owned_shortcut_uids(s: &App) -> Vec<String> {
             out = s.nav_order();
             out.truncate(SHORTCUT_LIMIT);
         }
+        crate::tabs::actions::NavSurface::Registry => {}
     }
     out
 }

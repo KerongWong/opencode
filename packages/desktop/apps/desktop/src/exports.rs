@@ -54,6 +54,7 @@ pub(crate) use crate::workspace::{
         served, storage, tips,
     },
     projects,
+    registry,
     search::{fulltext, home_search, project_switcher, recent_page, switcher, transcript_index},
     servers,
     system::{

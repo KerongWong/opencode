@@ -124,6 +124,14 @@ impl App {
                     .filter(|u| !tabs::strip_motion::closing_uid(self, u))
                     .try_for_each(&mut visit)
             }
+            NavSurface::Registry => {
+                let order = crate::registry::nav_order(self);
+                order
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|u| !tabs::strip_motion::closing_uid(self, u))
+                    .try_for_each(&mut visit)
+            }
             NavSurface::Tabs if tabs::pins::state(self).doc.items.is_empty() => {
                 let tabs_slice = &*self.tabs;
                 if tabs::sections::on(self) {
@@ -171,6 +179,14 @@ impl App {
                 let (_, list) = crate::shell::navigation::cached_view(self);
                 let iter = list
                     .order
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|u| !tabs::strip_motion::closing_uid(self, u));
+                adjacent_from(iter, current, offset, include)
+            }
+            NavSurface::Registry => {
+                let order = crate::registry::nav_order(self);
+                let iter = order
                     .iter()
                     .map(String::as_str)
                     .filter(|u| !tabs::strip_motion::closing_uid(self, u));
@@ -227,8 +243,12 @@ impl App {
         if target.reveal {
             // Numbered picks reveal; stepping does not (official tab-strip.tsx
             // createSessionRowNavigation / inbox.tsx navigate(key, reveal)).
-            if self.nav_surface() == NavSurface::Sessions {
-                crate::shell::navigation::list::reveal(self, &target.id, tx);
+            match self.nav_surface() {
+                NavSurface::Sessions => crate::shell::navigation::list::reveal(self, &target.id, tx),
+                NavSurface::Registry => {
+                    crate::registry::reveal(self, &target.id, tx);
+                }
+                NavSurface::Tabs | NavSurface::Narrow => {}
             }
         }
     }
@@ -385,6 +405,15 @@ impl App {
                 .collect();
             let iter = list
                 .order
+                .iter()
+                .map(String::as_str)
+                .filter(|u| !tabs::strip_motion::closing_uid(self, u));
+            adjacent_from(iter, current.as_deref(), offset, |k| unread.contains(k))
+        } else if self.nav_surface() == NavSurface::Registry {
+            let current = self.navigation_current();
+            let order = crate::registry::nav_order(self);
+            let unread = crate::registry::unread_uids(self);
+            let iter = order
                 .iter()
                 .map(String::as_str)
                 .filter(|u| !tabs::strip_motion::closing_uid(self, u));

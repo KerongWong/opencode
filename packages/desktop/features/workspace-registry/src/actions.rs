@@ -1,0 +1,538 @@
+//! Registry actions, folder picker completion, dialogs, workspace menu and spelling adoption.
+
+use opencode_i18n::t;
+use opencode_kit::servers::{ServerKey, ServerScope};
+use opencode_ui::popup::{Item, Menu, PopupAnchor};
+use rune::Tx;
+
+use crate::host::{STORAGE_NAMESPACE, WorkspaceRegistryHost, storage_key};
+use crate::model::{RegisterResult, WorkspaceRegistry};
+use crate::path::{HostPlatform, directory_key};
+use crate::state::{DialogState, PendingPickEntry, Phase, ScopeState};
+use crate::{REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID};
+
+pub fn register(host: &mut dyn WorkspaceRegistryHost, directory: &str) -> bool {
+    let scope = host.active_scope();
+    register_in(host, &scope, directory).changed
+}
+
+pub fn remove(host: &mut dyn WorkspaceRegistryHost, directory: &str) -> bool {
+    let scope = host.active_scope();
+    remove_in(host, &scope, directory)
+}
+
+pub fn rename(host: &mut dyn WorkspaceRegistryHost, directory: &str, title: &str) -> bool {
+    let scope = host.active_scope();
+    rename_in(host, &scope, directory, title)
+}
+
+pub fn reorder(host: &mut dyn WorkspaceRegistryHost, ordered: &[String]) -> bool {
+    let scope = host.active_scope();
+    reorder_in(host, &scope, ordered)
+}
+
+pub fn set_expanded(host: &mut dyn WorkspaceRegistryHost, key: &str, expanded: bool) -> bool {
+    let scope = host.active_scope();
+    set_expanded_in(host, &scope, key, expanded)
+}
+
+pub fn set_scroll_top(host: &mut dyn WorkspaceRegistryHost, value: f64) -> bool {
+    let scope = host.active_scope();
+    if let Some(scope_state) = host.registry().scopes.get(&scope) {
+        scope_state.scroll.saved.set(if value.is_finite() && value > 0.0 { value } else { 0.0 });
+    }
+    let changed = apply_change(host, &scope, |doc, _| doc.set_scroll_top(value));
+    if changed && let Some(scope_state) = host.registry().scopes.get(&scope) {
+        let saved = scope_state.phase.document().map_or(0.0, WorkspaceRegistry::scroll_top);
+        scope_state.scroll.saved.set(saved);
+    }
+    changed
+}
+
+/// Server spelling calibration (REG-02): adopt a server's spelling only when it normalizes to the
+/// same directory key as an existing record.
+pub fn adopt_directory(
+    host: &mut dyn WorkspaceRegistryHost,
+    directory: &str,
+    server_directory: &str,
+) -> bool {
+    let scope = host.active_scope();
+    apply_change(host, &scope, |doc, platform| {
+        doc.adopt_directory(directory, server_directory, platform)
+    })
+}
+
+fn ensure_scope_exists(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) {
+    if host.registry().scopes.contains_key(scope) {
+        return;
+    }
+    // Never invent a default document over existing storage while hydration is pending: a
+    // persistent scope waits for `hydrate_scope` to read its own document first.
+    let phase = if host.persists() {
+        Phase::Waiting
+    } else {
+        Phase::Ready(WorkspaceRegistry::default())
+    };
+    host.registry_mut()
+        .scopes
+        .insert(scope.clone(), ScopeState::new(phase));
+}
+
+pub(crate) fn bump_generation(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) {
+    if let Some(scope_state) = host.registry_mut().scopes.get_mut(scope) {
+        scope_state.generation = scope_state.generation.wrapping_add(1).max(1);
+    }
+}
+
+fn register_in(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    directory: &str,
+) -> RegisterResult {
+    let persists = host.persists();
+    let platform = host.host_platform();
+    let now = host.now_ms();
+    ensure_scope_exists(host, scope);
+    if persists && host.registry().get(scope).is_none() {
+        reject_until_hydrated(host);
+        return RegisterResult::default();
+    }
+    let state = host.registry_mut();
+    let Some(scope_state) = state.scopes.get_mut(scope) else {
+        return RegisterResult::default();
+    };
+    scope_state.sync_scroll();
+    let Some(doc) = scope_state.phase.document_mut() else {
+        return RegisterResult::default();
+    };
+    let result = doc.register(directory, platform, now);
+    if !result.changed {
+        return result;
+    }
+    let write = if persists {
+        match &mut scope_state.phase {
+            Phase::Booted(current) => {
+                let current = current.clone();
+                scope_state.phase = Phase::BootedDirty(current);
+                None
+            }
+            Phase::BootedDirty(_) => None,
+            Phase::Ready(current) => Some(current.to_json()),
+            Phase::Waiting => None,
+        }
+    } else {
+        None
+    };
+    if let Some(value) = write {
+        let key = storage_key(scope);
+        host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
+    }
+    result
+}
+
+fn remove_in(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope, directory: &str) -> bool {
+    let now = host.now_ms();
+    apply_change(host, scope, |doc, platform| doc.remove(directory, platform, now))
+}
+
+fn rename_in(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    directory: &str,
+    title: &str,
+) -> bool {
+    apply_change(host, scope, |doc, platform| {
+        doc.rename(directory, title, platform)
+    })
+}
+
+fn reorder_in(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    ordered: &[String],
+) -> bool {
+    apply_change(host, scope, |doc, platform| {
+        doc.apply_order(ordered, platform)
+    })
+}
+
+fn set_expanded_in(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    key: &str,
+    expanded: bool,
+) -> bool {
+    apply_change(host, scope, |doc, _| doc.set_expanded(key, expanded))
+}
+
+fn reject_until_hydrated(host: &mut dyn WorkspaceRegistryHost) {
+    host.toast_say(
+        t!("rune.registry.notReady.title").to_owned(),
+        t!("rune.registry.notReady.description").to_owned(),
+    );
+}
+
+fn apply_change(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    change: impl FnOnce(&mut WorkspaceRegistry, HostPlatform) -> bool,
+) -> bool {
+    let persists = host.persists();
+    let platform = host.host_platform();
+    ensure_scope_exists(host, scope);
+    if persists && host.registry().get(scope).is_none() {
+        reject_until_hydrated(host);
+        return false;
+    }
+    let state = host.registry_mut();
+    let Some(scope_state) = state.scopes.get_mut(scope) else {
+        return false;
+    };
+    scope_state.sync_scroll();
+    let changed = match scope_state.phase.document_mut() {
+        Some(doc) => change(doc, platform),
+        None => false,
+    };
+    if !changed {
+        return false;
+    }
+    let write = if persists {
+        match &mut scope_state.phase {
+            Phase::Booted(doc) => {
+                let current = doc.clone();
+                scope_state.phase = Phase::BootedDirty(current);
+                None
+            }
+            Phase::BootedDirty(_) => None,
+            Phase::Ready(doc) => Some(doc.to_json()),
+            Phase::Waiting => None,
+        }
+    } else {
+        None
+    };
+    if let Some(value) = write {
+        let key = storage_key(scope);
+        host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
+    }
+    true
+}
+
+/// Registers (or restores) a picked folder and auto-expands it in a single storage write.
+/// Existing visible records, invalid paths, and cancelled picks are complete no-ops.
+fn add_folder_in(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    directory: &str,
+) -> bool {
+    let now = host.now_ms();
+    apply_change(host, scope, |doc, platform| {
+        let result = doc.register(directory, platform, now);
+        if !result.changed {
+            return false;
+        }
+        let key = result
+            .entry
+            .as_ref()
+            .map(|entry| directory_key(&entry.directory, platform))
+            .unwrap_or_else(|| directory_key(directory, platform));
+        doc.set_expanded(&key, true);
+        true
+    })
+}
+
+fn is_current(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, generation: u64) -> bool {
+    host.active_scope() == *scope
+        && host.registry().scope_generation(scope).is_some_and(|current| current == generation)
+}
+
+pub(crate) fn sync_spelling(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope, server: &ServerKey) -> bool {
+    let Some(scope_state) = host.registry().scopes.get(scope) else {
+        return false;
+    };
+    if scope_state.spelling_checked.get() {
+        return false;
+    }
+    let Some(doc) = scope_state.phase.document() else {
+        return false;
+    };
+    if doc.entries().is_empty() {
+        scope_state.spelling_checked.set(true);
+        return false;
+    }
+    let stamp = host.session_stamp(server);
+    if scope_state.spelling_stamp.get() == Some(stamp) {
+        return false;
+    }
+    scope_state.spelling_stamp.set(Some(stamp));
+    let rows = host.session_rows(server);
+    if rows.is_empty() {
+        return false;
+    }
+    let platform = host.host_platform();
+    let entry_dirs: Vec<String> = doc.entries().iter().map(|entry| entry.directory.clone()).collect();
+    let all_found = entry_dirs.iter().all(|directory| {
+        let key = directory_key(directory, platform);
+        rows.iter().any(|row| directory_key(&row.directory, platform) == key)
+    });
+    let changed = apply_change(host, scope, |doc, platform| {
+        let mut changed = false;
+        for directory in &entry_dirs {
+            let key = directory_key(directory, platform);
+            if let Some(row) = rows
+                .iter()
+                .find(|row| directory_key(&row.directory, platform) == key)
+                && doc.adopt_directory(directory, &row.directory, platform)
+            {
+                changed = true;
+            }
+        }
+        changed
+    });
+    if all_found && let Some(scope_state) = host.registry().scopes.get(scope) {
+        scope_state.spelling_checked.set(true);
+    }
+    changed
+}
+
+/// Schedules the official folder picker; its completion registers/restores the directory and
+/// auto-expands it once. Stale results from another scope/generation are discarded.
+pub fn add_folder(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
+    let scope = host.active_scope();
+    ensure_scope_exists(host, &scope);
+    if host.persists() && host.registry().get(&scope).is_none() {
+        reject_until_hydrated(host);
+        return;
+    }
+    let generation = host.registry().scope_generation(&scope).unwrap_or(0);
+    let token = {
+        let state = host.registry_mut();
+        state.next_token = state.next_token.wrapping_add(1).max(1);
+        state.next_token
+    };
+    let callback_scope = scope.clone();
+    host.registry_mut().pending_picks.push(PendingPickEntry {
+        token,
+        scope: scope.clone(),
+        generation,
+        done: Box::new(move |host, directory, _tx| {
+            let Some(directory) = directory else {
+                return;
+            };
+            if host.active_scope() != callback_scope || !host.registry_enabled() {
+                return;
+            }
+            add_folder_in(host, &callback_scope, &directory);
+        }),
+    });
+    let server = host.active_server();
+    let title = t!("rune.registry.addFolder.pickerTitle").to_owned();
+    host.pick_folder(&server, title, token, tx);
+}
+
+/// Removes a workspace in the captured scope if it is still the current generation.
+pub fn remove_for(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    directory: &str,
+) -> bool {
+    if !is_current(host, scope, generation) {
+        return false;
+    }
+    remove_in(host, scope, directory)
+}
+
+pub fn rename_for(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    directory: &str,
+    title: &str,
+) -> bool {
+    if !is_current(host, scope, generation) {
+        return false;
+    }
+    rename_in(host, scope, directory, title)
+}
+
+pub fn set_expanded_for(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    key: &str,
+    expanded: bool,
+) -> bool {
+    if !is_current(host, scope, generation) {
+        return false;
+    }
+    set_expanded_in(host, scope, key, expanded)
+}
+
+pub fn reorder_for(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    ordered: &[String],
+) -> bool {
+    if !is_current(host, scope, generation) {
+        return false;
+    }
+    reorder_in(host, scope, ordered)
+}
+
+pub fn open_rename_dialog(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    directory: &str,
+    title: &str,
+    tx: &mut Tx,
+) {
+    if !is_current(host, scope, generation) {
+        return;
+    }
+    let mut editor = rune::TextEdit::new(title);
+    editor.anchor = 0;
+    editor.focus = editor.text.len();
+    editor.focused = true;
+    let return_focus = tx.focused().map(str::to_owned);
+    host.registry_mut().dialog = DialogState::Rename {
+        scope: scope.clone(),
+        generation,
+        directory: directory.to_owned(),
+        original: title.to_owned(),
+        editor: Box::new(editor),
+    };
+    host.on_overlay_opened(RENAME_OVERLAY_ID, return_focus);
+}
+
+pub fn open_remove_dialog(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    directory: &str,
+    title: &str,
+    tx: &mut Tx,
+) {
+    if !is_current(host, scope, generation) {
+        return;
+    }
+    let return_focus = tx.focused().map(str::to_owned);
+    host.registry_mut().dialog = DialogState::Remove {
+        scope: scope.clone(),
+        generation,
+        directory: directory.to_owned(),
+        title: title.to_owned(),
+    };
+    host.on_overlay_opened(REMOVE_OVERLAY_ID, return_focus);
+}
+
+pub fn cancel_dialog(host: &mut dyn WorkspaceRegistryHost) {
+    let was_rename = matches!(&host.registry().dialog, DialogState::Rename { .. });
+    let was_remove = matches!(&host.registry().dialog, DialogState::Remove { .. });
+    if !was_rename && !was_remove {
+        return;
+    }
+    {
+        let state = host.registry_mut();
+        if let DialogState::Rename { editor, .. } = &mut state.dialog {
+            editor.focused = false;
+        }
+
+        state.dialog = DialogState::Closed;
+    }
+    if was_rename {
+        host.on_overlay_closed(RENAME_OVERLAY_ID);
+    }
+    if was_remove {
+        host.on_overlay_closed(REMOVE_OVERLAY_ID);
+    }
+}
+
+pub fn submit_rename(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
+    let Some(draft) = host.registry().rename_edit().map(|edit| edit.text.clone()) else {
+        return;
+    };
+    let DialogState::Rename {
+        scope,
+        generation,
+        directory,
+        original,
+        ..
+    } = host.registry().dialog.clone()
+    else {
+        return;
+    };
+    let title = draft.trim();
+    if title.is_empty() {
+        return;
+    }
+    if title == original {
+        cancel_dialog(host);
+        return;
+    }
+    if !is_current(host, &scope, generation) {
+        cancel_dialog(host);
+        return;
+    }
+    cancel_dialog(host);
+    let _ = rename_in(host, &scope, &directory, title);
+    let _ = tx;
+}
+
+pub fn confirm_remove(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
+    let DialogState::Remove {
+        scope,
+        generation,
+        directory,
+        ..
+    } = host.registry().dialog.clone()
+    else {
+        return;
+    };
+    cancel_dialog(host);
+    if is_current(host, &scope, generation) {
+        let _ = remove_in(host, &scope, &directory);
+    }
+    let _ = tx;
+}
+
+pub fn open_workspace_menu(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    generation: u64,
+    directory: &str,
+    title: &str,
+    anchor: PopupAnchor,
+    tx: &mut Tx,
+) {
+    if !is_current(host, scope, generation) {
+        return;
+    }
+    let menu = Menu::new(title.to_owned())
+        .min_width(160.0)
+        .item(Item::new("rename", t!("rune.registry.menu.rename")).weak_icon(&rune_theme_opencode::icons::EDIT))
+        .item(
+            Item::new("remove", t!("rune.registry.menu.remove"))
+                .weak_icon(&rune_theme_opencode::icons::OUTLINE_TRASH)
+                .danger(true),
+        );
+    let scope = scope.clone();
+    let directory = directory.to_owned();
+    let title = title.to_owned();
+    host.open_context_menu(
+        menu,
+        anchor,
+        tx,
+        Box::new(move |host, picked, tx| {
+            if !is_current(host, &scope, generation) {
+                return;
+            }
+            match picked {
+                Some("rename") => open_rename_dialog(host, &scope, generation, &directory, &title, tx),
+                Some("remove") => open_remove_dialog(host, &scope, generation, &directory, &title, tx),
+                _ => {}
+            }
+        }),
+    );
+}

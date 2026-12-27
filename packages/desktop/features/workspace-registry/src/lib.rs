@@ -1,0 +1,421 @@
+//! Workspace Registry v2: local, directory-keyed workspaces for the custom sidebar layout.
+//!
+//! All registry domain logic lives here; the desktop adapter only projects official state through
+//! [`WorkspaceRegistryHost`]. Storage is per server scope in `opencode.global.dat`, gated by the
+//! explicit `Waiting -> Booted -> BootedDirty -> Ready` hydration state so early changes are
+//! never lost and writes only happen once storage is ready and the window persists.
+
+#![forbid(unsafe_code)]
+
+pub mod dialog;
+pub mod host;
+pub mod model;
+pub mod path;
+pub mod project;
+pub mod state;
+pub mod time;
+pub mod view;
+
+mod actions;
+pub use actions::*;
+
+pub use host::{
+    ContextMenuPick, OpenTabInfo, OpenTabKind, RegistrySession, RegistryStatus,
+    WorkspaceRegistryHost, storage_key,
+};
+pub use model::{DOCUMENT_VERSION, RegisterResult, WorkspaceEntry, WorkspaceRegistry};
+pub use path::{
+    HostPlatform, default_title, directory_key, normalize_directory, registrable,
+};
+pub use state::State;
+
+use std::collections::HashSet;
+
+use opencode_kit::servers::ServerScope;
+use rune::Tx;
+use serde_json::Value;
+
+use crate::actions::{bump_generation, sync_spelling};
+use crate::host::STORAGE_NAMESPACE;
+use crate::state::{DialogState, DragEvent, DragState, Phase, ScopeState, drag_step};
+
+pub const RENAME_OVERLAY_ID: &str = "dialog.workspace_registry.rename";
+pub const REMOVE_OVERLAY_ID: &str = "dialog.workspace_registry.remove";
+pub const REGISTRY_ID: &str = "feature.workspace_registry";
+
+/// Story/scene helper: installs a decoded document as the ready in-memory value for `scope`
+/// without touching storage. Live hosts reach documents only through [`poll`].
+pub fn install(host: &mut dyn WorkspaceRegistryHost, scope: ServerScope, value: &Value) {
+    let doc = WorkspaceRegistry::from_json_for(value, host.host_platform());
+    let state = host.registry_mut();
+    state.scopes.insert(scope, ScopeState::new(Phase::Ready(doc)));
+}
+
+fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> bool {
+    let persists = host.persists();
+    if !persists {
+        if host.registry().scopes.contains_key(scope) {
+            return false;
+        }
+        let state = host.registry_mut();
+        state
+            .scopes
+            .insert(scope.clone(), ScopeState::new(Phase::Ready(WorkspaceRegistry::default())));
+        return true;
+    }
+    let exists = host.registry().scopes.contains_key(scope);
+    let ready = host.storage_ready();
+    let boot = ready || host.storage_boot_readable();
+    let phase_tag = host.registry().scopes.get(scope).map_or(0u8, |state| match state.phase {
+        Phase::Waiting => 0,
+        Phase::Booted(_) => 1,
+        Phase::BootedDirty(_) => 2,
+        Phase::Ready(_) => 3,
+    });
+    let key = storage_key(scope);
+    if phase_tag == 3 {
+        return false;
+    }
+    if ready {
+        match phase_tag {
+            2 => {
+                // Early boot-packet edits win; promote and write once now that storage is ready.
+                let value = {
+                    let state = host.registry_mut();
+                    let Some(scope_state) = state.scopes.get_mut(scope) else {
+                        return false;
+                    };
+                    scope_state.sync_scroll();
+                    let value = match &scope_state.phase {
+                        Phase::BootedDirty(doc) => doc.to_json(),
+                        _ => return false,
+                    };
+                    let current = match &scope_state.phase {
+                        Phase::BootedDirty(doc) => doc.clone(),
+                        _ => unreachable!(),
+                    };
+                    scope_state.phase = Phase::Ready(current);
+                    value
+                };
+                host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
+                return true;
+            }
+            0 | 1 => {
+                let raw = host.storage_read_json(STORAGE_NAMESPACE, &key);
+                let doc = raw
+                    .as_ref()
+                    .map(|value| WorkspaceRegistry::from_json_for(value, host.host_platform()))
+                    .unwrap_or_default();
+                let state = host.registry_mut();
+                let scope_state = state
+                    .scopes
+                    .entry(scope.clone())
+                    .or_insert_with(|| ScopeState::new(Phase::Ready(WorkspaceRegistry::default())));
+                if phase_tag == 1 && scope_state.phase.document() != Some(&doc) {
+                    scope_state.generation = scope_state.generation.wrapping_add(1).max(1);
+                    scope_state.spelling_checked.set(false);
+                }
+                let saved = doc.scroll_top();
+                scope_state.phase = Phase::Ready(doc);
+                scope_state.scroll.saved.set(saved);
+                scope_state.scroll.restore_pending.set(true);
+                scope_state.scroll.restore_issued.set(false);
+                scope_state.scroll.restore_armed.set(false);
+                scope_state.session_cache.replace(None);
+                return true;
+            }
+            _ => return false,
+        }
+    }
+    if boot && phase_tag == 0 {
+        let raw = host.storage_read_json(STORAGE_NAMESPACE, &key);
+        let doc = raw
+            .as_ref()
+            .map(|value| WorkspaceRegistry::from_json_for(value, host.host_platform()))
+            .unwrap_or_default();
+        let saved = doc.scroll_top();
+        let state = host.registry_mut();
+        let scope_state = state
+            .scopes
+            .entry(scope.clone())
+            .or_insert_with(|| ScopeState::new(Phase::Booted(WorkspaceRegistry::default())));
+        scope_state.phase = Phase::Booted(doc);
+        scope_state.scroll.saved.set(saved);
+        scope_state.scroll.restore_pending.set(true);
+        scope_state.scroll.restore_issued.set(false);
+        scope_state.scroll.restore_armed.set(false);
+        return true;
+    }
+    if phase_tag == 0 && !exists {
+        let state = host.registry_mut();
+        state
+            .scopes
+            .insert(scope.clone(), ScopeState::new(Phase::Waiting));
+        return true;
+    }
+    false
+}
+
+fn drain_scroll(host: &mut dyn WorkspaceRegistryHost) {
+    let pending = host.registry().scroll_sink.borrow_mut().take();
+    if !host.registry_enabled() {
+        return;
+    }
+    let Some((scope, offset)) = pending else {
+        return;
+    };
+    if !offset.is_finite() || offset < 0.0 || host.active_scope() != scope {
+        return;
+    }
+    let persists = host.persists();
+    let write = {
+        let Some(scope_state) = host.registry().scopes.get(&scope) else {
+            return;
+        };
+        let scroll = &scope_state.scroll;
+        scroll.observed.set(offset);
+        if scroll.restore_pending.get() {
+            if offset > 0.0 {
+                scroll.restore_pending.set(false);
+                scroll.restore_issued.set(false);
+            } else if scroll.saved.get() == 0.0 {
+                scroll.restore_pending.set(false);
+                return;
+            } else {
+                return;
+            }
+        }
+        if scroll.saved.get() == offset {
+            return;
+        }
+        scroll.saved.set(offset);
+        if persists && scope_state.phase.is_ready() {
+            scope_state
+                .phase
+                .document()
+                .map(|doc| (storage_key(&scope), doc.with_scroll_top(offset).to_json()))
+        } else {
+            None
+        }
+    };
+    if let Some((key, value)) = write {
+        host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
+    }
+}
+
+fn drain_picked(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
+    let picked: Vec<(u64, Option<String>)> = host.registry().picked.borrow_mut().drain(..).collect();
+    if picked.is_empty() {
+        return false;
+    }
+    let mut changed = false;
+    for (token, directory) in picked {
+        let pending = {
+            let state = host.registry_mut();
+            state
+                .pending_picks
+                .iter()
+                .position(|entry| entry.token == token)
+                .map(|index| state.pending_picks.remove(index))
+        };
+        let Some(pending) = pending else {
+            continue;
+        };
+        if host.active_scope() != pending.scope
+            || (pending.generation != 0
+                && host.registry().scope_generation(&pending.scope) != Some(pending.generation))
+        {
+            continue;
+        }
+        (pending.done)(host, directory, tx);
+        changed = true;
+    }
+    changed
+}
+
+fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &ServerScope) -> bool {
+    let stale_rename = matches!(
+        &host.registry().dialog,
+        DialogState::Rename { scope, .. } if scope != active_scope
+    );
+    let stale_remove = matches!(
+        &host.registry().dialog,
+        DialogState::Remove { scope, .. } if scope != active_scope
+    );
+    if !stale_rename && !stale_remove {
+        return false;
+    }
+    host.registry_mut().dialog = DialogState::Closed;
+    if stale_rename {
+        host.on_overlay_closed(RENAME_OVERLAY_ID);
+    }
+    if stale_remove {
+        host.on_overlay_closed(REMOVE_OVERLAY_ID);
+    }
+    true
+}
+
+/// Per-frame coordination: hydration gate, spelling adoption, folder-picker completions and
+/// coalesced scroll persistence. Also closes dialogs/drag state on a server switch.
+pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> bool {
+    let active_scope = host.active_scope();
+    let mut changed = false;
+    changed |= close_stale_dialog(host, &active_scope);
+    let scope_changed = host.registry().last_scope.as_ref() != Some(&active_scope);
+    if scope_changed {
+        let previous = host.registry_mut().last_scope.replace(active_scope.clone());
+        if let Some(previous) = previous.filter(|previous| previous != &active_scope) {
+            bump_generation(host, &previous);
+        }
+        let drag_was_active = !matches!(host.registry().drag, DragState::Idle);
+        if drag_was_active {
+            host.registry_mut().drag = DragState::Idle;
+        }
+        changed = true;
+    }
+    if host.registry_enabled() {
+        changed |= hydrate_scope(host, &active_scope);
+        let server = host.active_server();
+        changed |= sync_spelling(host, &active_scope, &server);
+        if let Some(saved) = host.registry().take_scroll_restore(&active_scope) {
+            tx.scroll_to_instant_f64(crate::view::scroll_key(&active_scope), 0.0, saved);
+            changed = true;
+        }
+    } else if !matches!(host.registry().drag, DragState::Idle) {
+        host.registry_mut().drag = DragState::Idle;
+        changed = true;
+    }
+    changed |= drain_picked(host, tx);
+    drain_scroll(host);
+    if matches!(host.registry().drag, DragState::Dropped { .. }) {
+        let _ = drag_step(&mut host.registry_mut().drag, DragEvent::Flush);
+    }
+    changed
+}
+
+/// Runs the hydration/persist poll with an empty transaction, for startup/setup hooks where no
+/// frame transaction exists yet.
+pub fn prepare(host: &mut dyn WorkspaceRegistryHost) -> bool {
+    let mut tx = Tx::default();
+    poll(host, 0.0, &mut tx)
+}
+
+/// Official UID order for NavSurface::Registry: visible open tabs first, then each rendered
+/// workspace's session UIDs. Each official UID appears at most once (first visible position wins;
+/// the duplicate workspace session row remains a focusable custom row only).
+pub fn nav_order(host: &dyn WorkspaceRegistryHost) -> Vec<String> {
+    let server = host.active_server();
+    let scope = host.active_scope();
+    let platform = host.host_platform();
+    let mut order = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let tabs = host.open_tabs_snapshot();
+    for tab in tabs.iter().filter(|tab| tab.server == server) {
+        if seen.insert(tab.tab_id.clone()) {
+            order.push(tab.tab_id.clone());
+        }
+    }
+    let Some(doc) = host.registry().get(&scope) else {
+        return order;
+    };
+    let visible = doc.visible();
+    let directory_keys: HashSet<String> = visible
+        .iter()
+        .map(|entry| directory_key(&entry.directory, platform))
+        .collect();
+    let rows = host.registry().cached_sessions(host, &scope, &server);
+    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
+    for entry in visible {
+        let key = directory_key(&entry.directory, platform);
+        if !doc.expanded(&key) {
+            continue;
+        }
+        if let Some(sessions) = grouped.get(&key) {
+            for session in sessions {
+                if seen.insert(session.uid.clone()) {
+                    order.push(session.uid.clone());
+                }
+            }
+        }
+    }
+    order
+}
+
+pub fn unread_uids(host: &dyn WorkspaceRegistryHost) -> HashSet<String> {
+    let server = host.active_server();
+    let scope = host.active_scope();
+    let platform = host.host_platform();
+    let mut unread = HashSet::new();
+    let Some(doc) = host.registry().get(&scope) else {
+        return unread;
+    };
+    let visible = doc.visible();
+    let directory_keys: HashSet<String> = visible
+        .iter()
+        .map(|entry| directory_key(&entry.directory, platform))
+        .collect();
+    let rows = host.registry().cached_sessions(host, &scope, &server);
+    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
+    for entry in visible {
+        let key = directory_key(&entry.directory, platform);
+        if !doc.expanded(&key) {
+            continue;
+        }
+        if let Some(sessions) = grouped.get(&key) {
+            for session in sessions {
+                if matches!(
+                    session.status,
+                    RegistryStatus::Approval
+                        | RegistryStatus::Input
+                        | RegistryStatus::Unread
+                        | RegistryStatus::Failed
+                ) {
+                    unread.insert(session.uid.clone());
+                }
+            }
+        }
+    }
+    unread
+}
+
+/// Scrolls the visible strip or workspace-session row for official UID `uid` into view.
+pub fn reveal_uid(host: &dyn WorkspaceRegistryHost, uid: &str, tx: &mut Tx) -> bool {
+    let scope = host.active_scope();
+    let server = host.active_server();
+    let platform = host.host_platform();
+    let tabs = host.open_tabs_snapshot();
+    if tabs.iter().any(|tab| tab.server == server && tab.tab_id == uid) {
+        tx.scroll_into_view_in(
+            view::scroll_key(&scope),
+            format!("registry-row-open-tab:{uid}"),
+        );
+        return true;
+    }
+    let Some(doc) = host.registry().get(&scope) else {
+        return false;
+    };
+    let visible = doc.visible();
+    let directory_keys: HashSet<String> = visible
+        .iter()
+        .map(|entry| directory_key(&entry.directory, platform))
+        .collect();
+    let rows = host.registry().cached_sessions(host, &scope, &server);
+    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
+    for entry in visible {
+        let key = directory_key(&entry.directory, platform);
+        if !doc.expanded(&key) {
+            continue;
+        }
+        let Some(sessions) = grouped.get(&key) else {
+            continue;
+        };
+        if let Some(session) = sessions.iter().find(|session| session.uid == uid) {
+            tx.scroll_into_view_in(
+                view::scroll_key(&scope),
+                format!("registry-row-session:{key}:{}", session.id),
+            );
+            return true;
+        }
+    }
+    false
+}

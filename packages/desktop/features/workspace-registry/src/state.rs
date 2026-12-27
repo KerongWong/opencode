@@ -1,0 +1,395 @@
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+
+use opencode_kit::servers::{ServerKey, ServerScope};
+use rune::{TextEdit, Tx};
+
+use crate::host::{RegistrySession, WorkspaceRegistryHost};
+use crate::model::WorkspaceRegistry;
+
+pub(crate) enum Phase {
+    Waiting,
+    /// Hydrated from the boot packet; storage is not ready yet and writes are still suppressed.
+    Booted(WorkspaceRegistry),
+    /// Changed by the user while booted; the change is kept and written once after storage is
+    /// ready without clobbering the live edit.
+    BootedDirty(WorkspaceRegistry),
+    /// Reconciled with fully ready storage; per-scope writes are allowed when `persists()`.
+    Ready(WorkspaceRegistry),
+}
+
+impl Phase {
+    pub(crate) fn document(&self) -> Option<&WorkspaceRegistry> {
+        match self {
+            Self::Waiting => None,
+            Self::Booted(doc) | Self::BootedDirty(doc) | Self::Ready(doc) => Some(doc),
+        }
+    }
+
+    pub(crate) fn document_mut(&mut self) -> Option<&mut WorkspaceRegistry> {
+        match self {
+            Self::Waiting => None,
+            Self::Booted(doc) | Self::BootedDirty(doc) | Self::Ready(doc) => Some(doc),
+        }
+    }
+
+    pub(crate) fn is_ready(&self) -> bool {
+        matches!(self, Self::Ready(_))
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ScrollState {
+    /// Last persisted scroll offset for this scope.
+    pub(crate) saved: Cell<f64>,
+    /// Last observed viewport offset, as reported by the scroll observer.
+    pub(crate) observed: Cell<f64>,
+    /// Set on first mount after hydration/switch so the scroller can restore once if still at 0.
+    pub(crate) restore_pending: Cell<bool>,
+    /// Whether the one-shot restore scroll request was already issued for the pending mount.
+    pub(crate) restore_issued: Cell<bool>,
+    /// Set by a render of the scope's view, cleared when hydration arms a fresh restore.
+    pub(crate) restore_armed: Cell<bool>,
+}
+
+pub(crate) struct SessionRowCache {
+    pub(crate) stamp: u64,
+    pub(crate) rows: Rc<[RegistrySession]>,
+}
+
+pub(crate) struct ScopeState {
+    pub(crate) phase: Phase,
+    pub(crate) generation: u64,
+    pub(crate) scroll: Rc<ScrollState>,
+    pub(crate) session_cache: RefCell<Option<SessionRowCache>>,
+    pub(crate) spelling_checked: Cell<bool>,
+    pub(crate) spelling_stamp: Cell<Option<u64>>,
+}
+
+impl ScopeState {
+    pub(crate) fn new(phase: Phase) -> Self {
+        let saved = phase.document().map_or(0.0, WorkspaceRegistry::scroll_top);
+        Self {
+            phase,
+            generation: 1,
+            scroll: Rc::new(ScrollState {
+                saved: Cell::new(saved),
+                observed: Cell::new(0.0),
+                restore_pending: Cell::new(true),
+                restore_issued: Cell::new(false),
+                restore_armed: Cell::new(false),
+            }),
+            session_cache: RefCell::new(None),
+            spelling_checked: Cell::new(false),
+            spelling_stamp: Cell::new(None),
+        }
+    }
+
+    pub(crate) fn sync_scroll(&mut self) {
+        if let Some(doc) = self.phase.document_mut() {
+            doc.set_scroll_top(self.scroll.saved.get());
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) enum DialogState {
+    #[default]
+    Closed,
+    Rename {
+        scope: ServerScope,
+        generation: u64,
+        directory: String,
+        original: String,
+        editor: Box<TextEdit>,
+    },
+    Remove {
+        scope: ServerScope,
+        generation: u64,
+        directory: String,
+        title: String,
+    },
+}
+
+pub(crate) type PendingPick =
+    Box<dyn FnOnce(&mut dyn WorkspaceRegistryHost, Option<String>, &mut Tx) + 'static>;
+pub type PickedQueue = Rc<RefCell<Vec<(u64, Option<String>)>>>;
+
+pub(crate) struct PendingPickEntry {
+    pub(crate) token: u64,
+    pub(crate) scope: ServerScope,
+    pub(crate) generation: u64,
+    pub(crate) done: PendingPick,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum DragState {
+    #[default]
+    Idle,
+    Pressed {
+        key: String,
+    },
+    Lifted {
+        key: String,
+        keys: Vec<String>,
+        slots: Vec<[f32; 2]>,
+        from: usize,
+        to: usize,
+        dy: f32,
+    },
+    Dropped {
+        key: String,
+    },
+}
+
+impl DragState {
+    pub(crate) fn lifted(&self, key: &str) -> bool {
+        matches!(self, Self::Lifted { key: lifted, .. } if lifted == key)
+    }
+
+    pub(crate) fn offset(&self, key: &str) -> f32 {
+        let Self::Lifted { key: lifted, keys, slots, from, to, dy } = self else {
+            return 0.0;
+        };
+        if key == lifted {
+            return *dy;
+        }
+        let Some(index) = keys.iter().position(|k| k == key) else {
+            return 0.0;
+        };
+        let step = slots[*from][1] + 3.0;
+        if *from < index && index <= *to {
+            -step
+        } else if *to <= index && index < *from {
+            step
+        } else {
+            0.0
+        }
+    }
+}
+
+pub(crate) enum DragEvent<'a> {
+    Down { key: &'a str },
+    Move { dx: f32, dy: f32, rows: &'a [(String, [f32; 2])] },
+    Up { cancelled: bool },
+    Press { key: &'a str },
+    Flush,
+}
+
+pub(crate) enum DragEffect {
+    None,
+    Redraw,
+    Reorder(Vec<String>),
+    Swallow,
+}
+
+pub(crate) fn drag_step(state: &mut DragState, event: DragEvent<'_>) -> DragEffect {
+    const SLOP: f32 = 4.0;
+    match (std::mem::take(state), event) {
+        (_, DragEvent::Down { key }) => {
+            *state = DragState::Pressed { key: key.to_owned() };
+            DragEffect::None
+        }
+        (DragState::Pressed { key }, DragEvent::Move { dx, dy, rows }) => {
+            let from = rows.iter().position(|(row_key, _)| *row_key == key);
+            let valid = from.filter(|_| {
+                rows.len() > 1 && dx.is_finite() && dy.is_finite() && dx.hypot(dy) >= SLOP
+            });
+            let Some(from) = valid else {
+                *state = DragState::Pressed { key };
+                return DragEffect::None;
+            };
+            let (keys, slots): (Vec<String>, Vec<[f32; 2]>) =
+                rows.iter().cloned().unzip();
+            *state = DragState::Lifted {
+                key,
+                keys,
+                slots,
+                from,
+                to: from,
+                dy: 0.0,
+            };
+            drag_step(state, DragEvent::Move { dx, dy, rows })
+        }
+        (
+            DragState::Lifted { key, keys, slots, from, .. },
+            DragEvent::Move { dy, .. },
+        ) => {
+            let (first, last, own) = (slots[0], slots[slots.len() - 1], slots[from]);
+            let min_dy = first[0] - own[0];
+            let max_dy = ((last[0] + last[1]) - (own[0] + own[1])).max(min_dy);
+            let dy = if dy.is_finite() && min_dy.is_finite() && max_dy.is_finite() {
+                dy.clamp(min_dy, max_dy)
+            } else {
+                0.0
+            };
+            let mid = |slot: &[f32; 2]| slot[0] + slot[1] / 2.0;
+            let to = if dy < 0.0 {
+                let top = own[0] + dy;
+                from - slots[..from].iter().filter(|slot| top < mid(slot)).count()
+            } else {
+                let bottom = own[0] + own[1] + dy;
+                from + slots[from + 1..].iter().filter(|slot| bottom > mid(slot)).count()
+            };
+            *state = DragState::Lifted { key, keys, slots, from, to, dy };
+            DragEffect::Redraw
+        }
+        (DragState::Lifted { key, mut keys, from, to, .. }, DragEvent::Up { cancelled }) => {
+            if cancelled {
+                *state = DragState::Idle;
+                return DragEffect::Redraw;
+            }
+            *state = DragState::Dropped { key };
+            if from == to {
+                return DragEffect::Redraw;
+            }
+            let moved = keys.remove(from);
+            keys.insert(to, moved);
+            DragEffect::Reorder(keys)
+        }
+        (DragState::Pressed { .. }, DragEvent::Up { .. }) => DragEffect::None,
+        (DragState::Dropped { key }, DragEvent::Press { key: pressed }) => {
+            if key == pressed {
+                DragEffect::Swallow
+            } else {
+                DragEffect::None
+            }
+        }
+        (DragState::Dropped { .. }, DragEvent::Flush) => DragEffect::None,
+        (previous, _) => {
+            *state = previous;
+            DragEffect::None
+        }
+    }
+}
+
+pub struct State {
+    pub(crate) scopes: BTreeMap<ServerScope, ScopeState>,
+    pub(crate) dialog: DialogState,
+    pub(crate) picked: PickedQueue,
+    pub(crate) pending_picks: Vec<PendingPickEntry>,
+    pub(crate) next_token: u64,
+    pub(crate) scroll_sink: Rc<RefCell<Option<(ServerScope, f64)>>>,
+    pub(crate) rects: Rc<RefCell<HashMap<String, [f32; 4]>>>,
+    pub(crate) drag: DragState,
+    pub(crate) last_scope: Option<ServerScope>,
+    last_rendered: RefCell<Option<ServerScope>>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            scopes: BTreeMap::new(),
+            dialog: DialogState::Closed,
+            picked: Rc::new(RefCell::new(Vec::new())),
+            pending_picks: Vec::new(),
+            next_token: 0,
+            scroll_sink: Rc::new(RefCell::new(None)),
+            rects: Rc::new(RefCell::new(HashMap::new())),
+            drag: DragState::Idle,
+            last_scope: None,
+            last_rendered: RefCell::new(None),
+        }
+    }
+}
+
+impl State {
+    /// The loaded document for `scope`, if hydration has reached at least the boot-packet stage
+    /// (or a story installed one).
+    pub fn get(&self, scope: &ServerScope) -> Option<&WorkspaceRegistry> {
+        self.scopes.get(scope).and_then(|state| state.phase.document())
+    }
+
+    /// Shared queue receiving picked folder paths from the host picker callback.
+    pub fn picked_queue(&self) -> PickedQueue {
+        Rc::clone(&self.picked)
+    }
+
+    pub(crate) fn scope_generation(&self, scope: &ServerScope) -> Option<u64> {
+        self.scopes.get(scope).map(|state| state.generation)
+    }
+
+    /// Updates the per-scope session cache only when the host stamp or active server changed.
+    pub(crate) fn cached_sessions(
+        &self,
+        host: &dyn WorkspaceRegistryHost,
+        scope: &ServerScope,
+        server: &ServerKey,
+    ) -> Rc<[RegistrySession]> {
+        let stamp = host.session_stamp(server);
+        let Some(scope_state) = self.scopes.get(scope) else {
+            return Rc::from(Vec::new());
+        };
+        let mut cache = scope_state.session_cache.borrow_mut();
+        if let Some(hit) = cache.as_ref()
+            && hit.stamp == stamp
+        {
+            return Rc::clone(&hit.rows);
+        }
+        let rows: Rc<[RegistrySession]> = Rc::from(host.session_rows(server));
+        *cache = Some(SessionRowCache { stamp, rows: Rc::clone(&rows) });
+        rows
+    }
+
+    /// Marks `scope` as the scope the sidebar is rendering now and arms one scroll restore when
+    /// the rendered scope changed.
+    pub(crate) fn note_rendered(&self, scope: &ServerScope) {
+        let changed = self
+            .last_rendered
+            .borrow_mut()
+            .replace(scope.clone())
+            .as_ref()
+            != Some(scope);
+        if let Some(state) = self.scopes.get(scope) {
+            if changed {
+                state.scroll.restore_pending.set(true);
+                state.scroll.restore_issued.set(false);
+            }
+            state.scroll.restore_armed.set(true);
+        }
+    }
+
+    /// Takes the one-shot scroll restore for a scope that has rendered since its mount or
+    /// hydration, only while the live viewport is still at offset zero.
+    pub(crate) fn take_scroll_restore(&self, scope: &ServerScope) -> Option<f64> {
+        let state = self.scopes.get(scope)?;
+        let scroll = &state.scroll;
+        if !scroll.restore_armed.get() || !scroll.restore_pending.get() || scroll.restore_issued.get() {
+            return None;
+        }
+        if scroll.observed.get() > 0.0 {
+            scroll.restore_pending.set(false);
+            return None;
+        }
+        let saved = scroll.saved.get();
+        if !saved.is_finite() || saved <= 0.0 {
+            scroll.restore_pending.set(false);
+            return None;
+        }
+        scroll.restore_issued.set(true);
+        Some(saved)
+    }
+
+    pub fn rename_dialog_open(&self) -> bool {
+        matches!(self.dialog, DialogState::Rename { .. })
+    }
+
+    pub fn remove_dialog_open(&self) -> bool {
+        matches!(self.dialog, DialogState::Remove { .. })
+    }
+
+    pub(crate) fn rename_edit(&self) -> Option<&TextEdit> {
+        match &self.dialog {
+            DialogState::Rename { editor, .. } => Some(editor),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn rename_edit_mut(&mut self) -> Option<&mut TextEdit> {
+        match &mut self.dialog {
+            DialogState::Rename { editor, .. } => Some(editor),
+            _ => None,
+        }
+    }
+}

@@ -500,7 +500,8 @@ impl App {
 }
 
 fn needs_inbox_requests(s: &App) -> bool {
-    rune::Tracked::untracked(&s.settings).new_navigation.recent_list()
+    let nav = &rune::Tracked::untracked(&s.settings).new_navigation;
+    nav.recent_list() || nav.registry_list()
 }
 
 fn active_tab_settled(s: &App, open_id: Option<&str>) -> bool {

@@ -10,6 +10,7 @@ named_enum! {
     NavMode {
         Tabs => "tabs", "navigation.setting.mode.tabs",
         Sessions => "sessions", "rune.navigation.mode.sidebar",
+        Registry => "registry", "navigation.setting.mode.registry",
     } default Tabs
 }
 
@@ -165,6 +166,11 @@ impl NavigationSettings {
     /// The Sidebar sorted by Manual: the open tabs down the side, in their sections.
     pub fn manual_list(&self) -> bool {
         self.mode == NavMode::Sessions && self.sidebar_sort == SidebarSort::Manual
+    }
+
+    /// The custom workspace-registry sidebar (default off).
+    pub fn registry_list(&self) -> bool {
+        self.mode == NavMode::Registry
     }
 
     /// Running sessions move to the tray pinned to the bottom of the sidebar. Off: under Group by

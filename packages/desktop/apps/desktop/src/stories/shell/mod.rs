@@ -14,3 +14,4 @@ pub(crate) mod session_menu;
 pub(crate) mod session_motion;
 pub(crate) mod side;
 pub(crate) mod update_pill;
+pub(crate) mod workspace_registry;

@@ -1045,6 +1045,7 @@ dependencies = [
  "opencode-feature-tips",
  "opencode-feature-updater",
  "opencode-feature-windows",
+ "opencode-feature-workspace-registry",
  "opencode-feature-workspace-tools",
  "opencode-i18n",
  "opencode-kernel",
@@ -1721,6 +1722,20 @@ dependencies = [
  "url",
  "wasm-bindgen",
  "web-sys",
+]
+
+[[package]]
+name = "opencode-feature-workspace-registry"
+version = "0.0.1"
+dependencies = [
+ "opencode-i18n",
+ "opencode-kernel",
+ "opencode-kit",
+ "opencode-ui",
+ "rune",
+ "rune-kit-core",
+ "rune-theme-opencode",
+ "serde_json",
 ]
 
 [[package]]

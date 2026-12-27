@@ -327,10 +327,18 @@ impl App {
         }
     }
 
+    /// Expands the sidebar when entering the custom registry layout.
+    pub fn open_sidebar(&mut self, tx: &mut Tx) {
+        if !*self.sidebar_open {
+            self.toggle_sidebar(tx);
+        }
+    }
+
     /// Reconciles the shell layout with Settings' Layout and Tab position, and starts the switch.
     /// It ends a tab drag, a rename and the peek first, so nothing is mid-gesture while the tabs fly.
     pub fn sync_tab_layout(&mut self, tx: &mut Tx) {
         crate::model_prefs::ensure_layout_stores(self);
+        crate::registry::sync(self);
         let layout = self.settings.effective_tab_layout();
         if !self.layout.motion.switch(layout, *self.clock) {
             return;

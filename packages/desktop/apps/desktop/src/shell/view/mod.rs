@@ -777,12 +777,12 @@ fn active_main_tab_key(s: &App) -> Option<String> {
         return None;
     }
     let side = s.shows_sidebar();
-    if side
-        && ((!*s.sidebar_open && !s.peek_state().open())
-            || s.nav_surface() != crate::tabs::actions::NavSurface::Tabs)
-    {
-        return None;
+    if side && (!*s.sidebar_open && !s.peek_state().open()) { return None; }
+    let surface = s.nav_surface();
+    if side && surface == crate::tabs::actions::NavSurface::Registry {
+        return s.current_tab_str().map(|uid| format!("registry-row-open-tab:{uid}"));
     }
+    if side && surface != crate::tabs::actions::NavSurface::Tabs { return None; }
     if let Route::Session { server, id } = &*s.route {
         let root = s.root_of(id);
         if crate::tabs::pins::is_visible_pin(s, server, root) {

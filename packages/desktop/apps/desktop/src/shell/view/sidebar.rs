@@ -287,6 +287,7 @@ fn sidebar_sessions_stamp(s: &App) -> (u8, u64, u64) {
         NavSurface::Narrow => (1, super::tab_strip::open_tabs_sessions_stamp(s, false), 0),
         NavSurface::Tabs => (2, super::tab_strip::open_tabs_sessions_stamp(s, true), 0),
         NavSurface::Sessions => list_stamp::stamp(s),
+        NavSurface::Registry => (4, crate::registry::stamp(s), 0),
     }
 }
 
@@ -485,6 +486,7 @@ fn list(s: &App, p: &Pal) -> El {
     use crate::tabs::actions::NavSurface;
     match s.nav_surface() {
         NavSurface::Sessions => crate::shell::navigation::list::view(s, p),
+        NavSurface::Registry => crate::registry::view(s, p),
         NavSurface::Tabs => crate::shell::navigation::tabs::vertical(s, p),
         NavSurface::Narrow => tab_strip(s, p, "tabs", TabOrientation::Vertical, None, None),
     }

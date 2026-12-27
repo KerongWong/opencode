@@ -387,6 +387,10 @@ impl NotificationsHost for App {
             };
             let key = crate::tabs::session_uid(server, target);
             crate::shell::navigation::list::reveal(self, &key, tx);
+        } else if self.settings.new_navigation.registry_list() {
+            let target = self.root_of(session_id);
+            let key = crate::tabs::session_uid(server, target);
+            crate::registry::reveal(self, &key, tx);
         }
     }
 

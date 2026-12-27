@@ -1,0 +1,132 @@
+//! The single boundary between `opencode-feature-workspace-registry` and the desktop host.
+//!
+//! The feature owns the registry document, hydration state machine, row projection, status/time
+//! mapping and views. The host adapter only projects existing App/official state into these
+//! read-only DTOs and forwards actions to existing official primitives.
+
+use opencode_kernel::{AppEnv, AppFeedback, AppOverlays};
+use opencode_kit::servers::{ServerKey, ServerScope};
+use opencode_ui::popup::{Menu, PopupAnchor};
+use rune::Tx;
+use serde_json::Value;
+
+use crate::path::HostPlatform;
+use crate::state::State;
+
+pub const STORAGE_NAMESPACE: &str = "opencode.global.dat";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenTabKind {
+    Draft,
+    Session,
+}
+
+/// One open tab of the active server as the official tab surface holds it. `tab_id` is the
+/// official navigation UID (`Tab::uid_str()`), not a raw session id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenTabInfo {
+    pub tab_id: String,
+    pub server: ServerKey,
+    pub directory: String,
+    pub kind: OpenTabKind,
+    pub title: String,
+    pub active: bool,
+}
+
+/// Official status projected by the host from the App-layer navigation status source. The
+/// feature only orders/renders this enum (STAT-01) and never re-derives official status.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RegistryStatus {
+    Failed,
+    Approval,
+    Input,
+    Working,
+    Unread,
+    Idle,
+}
+
+impl RegistryStatus {
+    pub fn priority(self) -> u8 {
+        match self {
+            Self::Failed => 6,
+            Self::Approval => 5,
+            Self::Input => 4,
+            Self::Working => 3,
+            Self::Unread => 2,
+            Self::Idle => 1,
+        }
+    }
+}
+
+/// One root session in the host's read-only projection. `activity` is the single official
+/// activity timestamp used for ordering and relative time; ties break on `id`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegistrySession {
+    pub id: String,
+    /// Official navigation UID for this `(server, id)` (`Tab::uid` / `tabs::session_uid`),
+    /// projected by the host so the feature never duplicates official UID derivation.
+    pub uid: String,
+    pub directory: String,
+    pub title: String,
+    pub activity: i64,
+    pub status: RegistryStatus,
+}
+
+pub type ContextMenuPick =
+    Box<dyn FnOnce(&mut dyn WorkspaceRegistryHost, Option<&str>, &mut Tx) + 'static>;
+
+pub trait WorkspaceRegistryHost: AppEnv + AppFeedback + AppOverlays + 'static {
+    fn registry(&self) -> &State;
+    fn registry_mut(&mut self) -> &mut State;
+
+    fn host_platform(&self) -> HostPlatform;
+    fn active_scope(&self) -> ServerScope;
+    fn active_server(&self) -> ServerKey;
+    /// Whether the layout setting currently selects the custom Registry sidebar. When false the
+    /// feature performs no storage reads or writes.
+    fn registry_enabled(&self) -> bool;
+
+    fn storage_ready(&self) -> bool;
+    fn storage_boot_readable(&self) -> bool {
+        self.storage_ready()
+    }
+    fn storage_read_json(&self, namespace: &str, key: &str) -> Option<Value>;
+    fn storage_write_json(&mut self, namespace: &str, key: &str, value: &Value);
+
+    /// Opens the host's official local/remote folder picker for `server`, presenting `title`.
+    /// Completion enqueues `(token, Option<absolute directory>)` in `State::picked`.
+    fn pick_folder(&mut self, server: &ServerKey, title: String, token: u64, tx: &mut Tx);
+
+    fn open_draft_in(&mut self, server: &ServerKey, directory: &str, tx: &mut Tx);
+    fn open_session(&mut self, server: &ServerKey, session_id: &str, tx: &mut Tx);
+    fn focus_open_tab(&mut self, tab_id: &str, tx: &mut Tx);
+    fn open_tabs_snapshot(&self) -> Vec<OpenTabInfo>;
+
+    /// Stamp of every host input that can change the session projection (sessions, status marks,
+    /// unread/preferences generations, active server). The feature caches rows until it moves.
+    fn session_stamp(&self, server: &ServerKey) -> u64;
+    /// Root, non-archived sessions of `server` in the host's read-only loaded projection. The
+    /// feature filters by exact normalized directory, sorts by `activity` desc then `id`, and
+    /// caps each directory at 50 rows.
+    fn session_rows(&self, server: &ServerKey) -> Vec<RegistrySession>;
+
+    fn open_context_menu(
+        &mut self,
+        menu: Menu,
+        anchor: PopupAnchor,
+        tx: &mut Tx,
+        on_pick: ContextMenuPick,
+    );
+}
+
+/// Scope-isolated storage key for the registry document (REG-03).
+pub fn storage_key(scope: &ServerScope) -> String {
+    if scope.as_str() == ServerScope::LOCAL {
+        return "workspace-registry.v1".to_owned();
+    }
+    let mut key = String::with_capacity(scope.as_str().len() + 1 + "workspace-registry.v1".len());
+    key.push_str(scope.as_str());
+    key.push(opencode_kit::servers::key::SCOPE_SEPARATOR);
+    key.push_str("workspace-registry.v1");
+    key
+}

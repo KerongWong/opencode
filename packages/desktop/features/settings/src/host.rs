@@ -61,6 +61,8 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn set_zoom_level(&mut self, _level: f32) {}
     /// Reconciles the shell layout after Layout or Tab position changes.
     fn sync_tab_layout(&mut self, _tx: &mut Tx) {}
+    /// Expands the sidebar when entering the custom registry layout.
+    fn open_sidebar(&mut self, _tx: &mut Tx) {}
     /// Applies a changed Worktree setting to the open new-session tab.
     fn sync_draft_worktree(&mut self) {}
     fn narrow(&self) -> bool {

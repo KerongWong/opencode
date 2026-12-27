@@ -106,7 +106,7 @@ impl Feature<App> for SidebarSelectionFeature {
 /// own (`tabs::sections`).
 pub(crate) fn enabled(s: &App) -> bool {
     s.shows_sidebar()
-        && s.nav_surface() != NavSurface::Narrow
+        && !matches!(s.nav_surface(), NavSurface::Narrow | NavSurface::Registry)
         && !crate::tabs::sections::on(s)
         && crate::session::meta::flags::any_server_flag(s, "sidebar_multi_select")
 }
@@ -288,7 +288,7 @@ fn poll(s: &mut App, _now: f64, _tx: &mut Tx) -> bool {
         return store.state.step(SidebarSelectionEvent::Clear);
     }
     match mode {
-        NavSurface::Narrow => false,
+        NavSurface::Narrow | NavSurface::Registry => false,
         NavSurface::Tabs => {
             let stamp = tabs_prune_stamp(s);
             let store = s.kernel.slots.untracked(&SIDEBAR_SELECTION);

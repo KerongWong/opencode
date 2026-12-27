@@ -308,7 +308,8 @@ impl ServerRuntimeHost for App {
     }
 
     fn nav_recent_list_sidebar_shown(&self) -> bool {
-        self.settings.new_navigation.recent_list() && App::shows_sidebar(self)
+        let nav = &self.settings.new_navigation;
+        (nav.recent_list() || nav.registry_list()) && App::shows_sidebar(self)
     }
 
     fn active_sync_synced_untracked(&self) -> bool {

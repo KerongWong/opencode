@@ -20,7 +20,7 @@ const WINDOW_H: f32 = 56.0;
 
 /// What a card's window shows (`ModeSketch`'s `mode`): tabs across the top or down the side, or sessions grouped under headings.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Sketch { Top, Side, Inbox, List }
+pub(crate) enum Sketch { Top, Side, Inbox, List, Registry }
 
 #[derive(Clone, Copy)]
 enum Line { Heading, Session, Approval, Done, Working }
@@ -97,6 +97,19 @@ fn window(p: &Pal, sketch: Sketch, checked: bool) -> El {
         _ => [0.0, 0.5, 0.0, 0.0],
     };
     let list = col().key("list").w(44.0).h_full().px(4.0).py(5.0).gap(3.0).fill(c.layer_02).border_sides(end, c.border_muted);
+    if sketch == Sketch::Registry {
+        // Two folder-keyed workspace rows, each followed by indented session lines, so the
+        // custom sidebar reads differently from tabs and from the official sessions list.
+        let folder = |on: bool| row().h(8.0).w_full().px(1.0).gap(3.0).center_y()
+            .child(el().size(5.0, 4.0).radius(1.0).fill(if on { c.text_faint } else { c.layer_04 }))
+            .child(el().h(2.0).grow(1.0).radius(1.0).fill(if on { c.text_muted } else { c.layer_04 }));
+        let session = |on: bool| row().h(7.0).w_full().pl(7.0).gap(3.0).center_y()
+            .child(el().size(3.0, 3.0).radius(1.5).fill(if checked && on { accent(0.8) } else { c.layer_04 }))
+            .child(el().h(2.0).grow(1.0).radius(1.0).fill(if checked && on { accent(0.4) } else { c.layer_04 }));
+        let registry = col().key("list").w(44.0).h_full().px(4.0).py(4.0).gap(2.0).fill(c.layer_02).border_sides(end, c.border_muted)
+            .child(folder(true)).child(session(true)).child(session(false)).child(folder(false)).child(session(false));
+        return frame(row()).child(registry);
+    }
     // `sketch-row`: a 4 pt square and a line on one centre line; the chosen one a 6 pt bar.
     let tab_row = |on: bool| {
         let r = row().h(8.0).w_full().center_y();

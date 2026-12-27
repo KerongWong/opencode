@@ -84,6 +84,7 @@ opencode-feature-tick-cadence = { path = "../../features/tick-cadence" }
 opencode-feature-timeline-extras = { path = "../../features/timeline-extras" }
 opencode-feature-tips = { path = "../../features/tips" }
 opencode-feature-windows = { path = "../../features/windows" }
+opencode-feature-workspace-registry = { path = "../../features/workspace-registry" }
 opencode-feature-workspace-tools = { path = "../../features/workspace-tools" }
 opencode-kernel = { path = "../../crates/opencode-kernel" }
 opencode-pickers = { path = "../../crates/opencode-pickers" }
