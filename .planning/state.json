@@ -1,0 +1,38 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": "v1.0",
+  "phases": [
+    {
+      "number": "1",
+      "name": "Feature Crate Foundation & Registry Model",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "Custom Sidebar Layout Mode & Navigation Surface",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "Registry Sidebar Interactions & Persistence",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "Session Projection, Status & Relative Time",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "Retained-Scope Acceptance & HIST Regression",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 2)",
+    "reason": "Phase 2 of 5 — needs a plan"
+  },
+  "updated_at": "2026-12-27T04:45:23.890Z"
+}

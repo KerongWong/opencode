@@ -157,8 +157,8 @@ Run from repository root with `cd packages/desktop && ...`:
 7. Structural snapshot audit (pre-edit snapshot saved outside repo at `%TEMP%\phase01-before-status.txt` / `phase01-before-hashes.txt`; after manifest at `%TEMP%\phase01-after-status.txt` / `phase01-after-hashes.txt`):
    - Code-edit snapshot (before SUMMARY/STATE/ROADMAP/REQUIREMENTS updates): `git status` diff before vs after showed only the three planned files disappearing from status because they were committed; SHA256 manifest diff showed only `model.rs`, `path.rs`, `workspace_registry.rs` differed.
    - Final snapshot after workflow planning updates additionally shows only expected planning artifacts: new `01-01-SUMMARY.md`, modified `STATE.md`, `ROADMAP.md`, `REQUIREMENTS.md` (which also had a pre-existing baseline modification), and `.planning/state.json` cache hash updated; no code or wiring file outside the three planned files differs from the baseline.
-   - `features/workspace-registry/Cargo.toml`, `packages/desktop/Cargo.toml`, `packages/desktop/Cargo.lock`, and `features/workspace-registry/src/lib.rs` hashes identical pre/post; no later-phase wiring files changed.
-   - `features/workspace-registry/src/lib.rs` contains `#![forbid(unsafe_code)]`; runtime state uses `StateSlots` slot `WORKSPACE_REGISTRY` (`apps/desktop/src/workspace/registry.rs:25`).
+   - `packages/desktop/features/workspace-registry/Cargo.toml`, `packages/desktop/Cargo.toml`, `packages/desktop/Cargo.lock`, and `packages/desktop/features/workspace-registry/src/lib.rs` hashes identical pre/post; no later-phase wiring files changed.
+   - `packages/desktop/features/workspace-registry/src/lib.rs` contains `#![forbid(unsafe_code)]`; runtime state uses `StateSlots` slot `WORKSPACE_REGISTRY` (`packages/desktop/apps/desktop/src/workspace/registry.rs:25`).
    - Line counts: `model.rs` 389, `path.rs` 191, `workspace_registry.rs` 431 (all `<= 800`).
    - No automated tests were added under `packages/desktop`.
 

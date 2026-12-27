@@ -10,7 +10,7 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
 - Integer phases (1, 2, 3, 4, 5): Planned milestone work
 - Decimal phases (x.1, x.2): Urgent insertions (marked with INSERTED)
 
-- [ ] **Phase 1: Feature Crate Foundation & Registry Model** - Buildable isolated crate, path normalization, tolerant decode, locked remove no-op semantics, and registered Story.
+- [x] **Phase 1: Feature Crate Foundation & Registry Model** - Buildable isolated crate, path normalization, tolerant decode, locked remove no-op semantics, and registered Story. (completed 2026-12-27)
 - [ ] **Phase 2: Custom Sidebar Layout Mode & Navigation Surface** - Default-off third layout mode, settings search/persistence, official shell reuse, `NavSurface::Registry` contract, A-1 Open tabs strip, and thin host adapter.
 - [ ] **Phase 3: Registry Sidebar Interactions & Persistence** - Workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, server-scope isolation, and early real-host persistence gate.
 - [ ] **Phase 4: Session Projection, Status & Relative Time** - Exact-directory root sessions, event refresh, official read-only status projection/icons, and relative time.
@@ -28,7 +28,7 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
   3. Registry document decoding is tolerant (REG-04): malformed `entries` drop invalid records while keeping valid ones, invalid `scrollTop` falls back to default, malformed `expanded` degrades per-entry or to empty mapping without affecting `entries`/`scrollTop`, and legacy documents missing `expanded` decode collapsed by default while preserving entries and scroll position.
   4. Removal follows the locked ADR: only the first valid removal of an existing visible record sets `removedAt`, deletes that directory's own `expanded` key, reports changed, and writes storage; repeated removal, unregistrable path, or no matching record (including an orphan `expanded` key) is a complete no-op with no timestamp/key change and no write; rename model updates only `title` (trim-empty/unchanged/not-found stay unchanged with no write, duplicate titles allowed).
   5. `Workspaces/Registry` Story is registered in the stories index and interactively demonstrates empty, lifecycle (register/reuse/restore/rename/remove), damaged document, no-op guard (including orphan expanded key not cleaned), path boundaries, and sorting/fold/scroll states using neutral fixture paths; Story is documented as model/Story evidence only.
-**Plans**: 1/1 plans executed
+**Plans**: 1/1 plans complete
 - [x] 01-01-PLAN.md
 
 ### Phase 2: Custom Sidebar Layout Mode & Navigation Surface
@@ -97,7 +97,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Feature Crate Foundation & Registry Model | 1/1 | In Progress | - |
+| 1. Feature Crate Foundation & Registry Model | 1/1 | Complete    | 2026-12-27 |
 | 2. Custom Sidebar Layout Mode & Navigation Surface | 0/TBD | Not started | - |
 | 3. Registry Sidebar Interactions & Persistence | 0/TBD | Not started | - |
 | 4. Session Projection, Status & Relative Time | 0/TBD | Not started | - |

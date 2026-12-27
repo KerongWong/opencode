@@ -1,9 +1,9 @@
 ---
 phase: "01"
 slug: "feature-crate-foundation-registry-model"
-status: draft
+status: validated
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-27"
 ---
 
@@ -38,10 +38,10 @@ created: "2026-12-27"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 01-01-01 | 01 | 1 | REG-01, REG-02, REG-04, PLUGIN-06, PLUGIN-07 | T-01-01, T-01-02, T-01-04 | Platform-aware decode normalizes accepted directory spelling; first valid duplicate kept; version marker normalized; Story labels model/Story evidence only | manual/Story + build | `cd packages/desktop && cargo check -p opencode-feature-workspace-registry --offline && cargo check -p opencode-desktop --offline` | ? pending | ? pending |
-| 01-01-02 | 01 | 1 | REG-02, REG-04, PLUGIN-06, PLUGIN-07 | T-01-01, T-01-02, T-01-04 | Rejects empty/whitespace/relative; normalizes separators, drive case, roots/UNC; POSIX case-sensitive; damaged expanded and legacy missing expanded preserve entries/scrollTop | manual/Story + build | `cd packages/desktop && cargo check -p opencode-desktop --offline` | ? pending | ? pending |
-| 01-01-03 | 01 | 1 | REG-02, REG-07, REG-08, PLUGIN-07 | T-01-03 | Only first valid removal mutates/cleans own expanded key; rename only local title; no-op paths write nothing; spelling calibration same-key-only/no-cross-row/empty-list fallback/unchanged no-write (code audit) | manual/Story + build + code audit | `cd packages/desktop && cargo check -p opencode-desktop --offline` | ? pending | ? pending |
-| gate | 01 | 1 | PLUGIN-02, PLUGIN-06, PLUGIN-07, PLUGIN-08, REQ-plugin-isolation | T-01-04, T-01-05, T-01-SC | Isolated feature crate, no unsafe/third-party deps, file caps, registered Story covering required states; no tests; baseline delta only | build/guardrails + Story | `cd packages/desktop && cargo clippy -p opencode-feature-workspace-registry --no-deps -- -D warnings`; `cd packages/desktop && cargo build -p opencode-desktop`; `cd packages/desktop && pwsh scripts/guardrails.ps1`; `cd packages/desktop && pwsh scripts/web.ps1 -Check` | ? pending | ? pending |
+| 01-01-01 | 01 | 1 | REG-01, REG-02, REG-04, PLUGIN-06, PLUGIN-07 | T-01-01, T-01-02, T-01-04 | Platform-aware decode normalizes accepted directory spelling; first valid duplicate kept; version marker normalized; Story labels model/Story evidence only | manual/Story + build | `cd packages/desktop && cargo check -p opencode-feature-workspace-registry --offline && cargo check -p opencode-desktop --offline` | existing | passed |
+| 01-01-02 | 01 | 1 | REG-02, REG-04, PLUGIN-06, PLUGIN-07 | T-01-01, T-01-02, T-01-04 | Rejects empty/whitespace/relative; normalizes separators, drive case, roots/UNC; POSIX case-sensitive; damaged expanded and legacy missing expanded preserve entries/scrollTop | manual/Story + build | `cd packages/desktop && cargo check -p opencode-desktop --offline` | existing | passed |
+| 01-01-03 | 01 | 1 | REG-02, REG-07, REG-08, PLUGIN-07 | T-01-03 | Only first valid removal mutates/cleans own expanded key; rename only local title; no-op paths write nothing; spelling calibration same-key-only/no-cross-row/empty-list fallback/unchanged no-write (code audit) | manual/Story + build + code audit | `cd packages/desktop && cargo check -p opencode-desktop --offline` | existing | passed |
+| gate | 01 | 1 | PLUGIN-02, PLUGIN-06, PLUGIN-07, PLUGIN-08, REQ-plugin-isolation | T-01-04, T-01-05, T-01-SC | Isolated feature crate, no unsafe/third-party deps, file caps, registered Story covering required states; no tests; baseline delta only | build/guardrails + Story | `cd packages/desktop && cargo clippy -p opencode-feature-workspace-registry --no-deps -- -D warnings`; `cd packages/desktop && cargo build -p opencode-desktop`; `cd packages/desktop && pwsh scripts/guardrails.ps1`; `cd packages/desktop && pwsh scripts/web.ps1 -Check` | existing | passed |
 
 *Status: ? pending → ? green → ? red → ?? flaky*
 
@@ -67,11 +67,19 @@ Existing infrastructure covers all phase requirements — no automated test file
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies (where applicable; manual/Story verification documented)
-- [ ] Sampling continuity: no 3 consecutive tasks without verification
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter (when applicable to manual-only phase)
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (where applicable; manual/Story verification documented)
+- [x] Sampling continuity: no 3 consecutive tasks without verification
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 120s
+- [ ] `nyquist_compliant: true` set in frontmatter (manual-only phase per packages/desktop no-tests policy; `nyquist_compliant: false` retained)
 
-**Approval:** pending
+**Approval:** approved 2026-12-27
+
+## Validation Audit 2026-12-27
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 4 |
