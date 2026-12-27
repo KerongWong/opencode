@@ -1,127 +1,103 @@
-# Roadmap: Workspace Registry v2
+# Roadmap: OpenCode Workspace Registry v2
 
 ## Overview
 
-本路线图围绕显式 Registry 工作区侧栏在新 Rust/Rune 架构上的落地展开。阶段 1 先关闭“Registry 核心边界与真实持久化关口”：校正文档与证据等级、确认 no-op/孤立 key 语义，并用阶段 2 已接线入口取得真实 native SQLite、Web localStorage、server scope 隔离与无变化不写的基线证据。之后依次交付会话投影与行状态、添加目录自动打开、水位线与折叠持久化、`@` 引用短路径、独立客户端修复，以及（在确认仍需要安装包的前提下）新打包链上的独立渠道身份。
+This milestone delivers the current round of the **Custom sidebar** workspace registry on OpenCode Rune (`packages/desktop`) following Approach B and the approved D2–D5 deferrals. It starts from a buildable, isolated feature crate whose registry model, directory normalization, tolerant decoding, and locked remove no-op semantics are observable through the registered `Workspaces/Registry` Story; then enables the default-off third layout mode, navigation surface contract, Open tabs strip (A-1), and thin host adapter; then delivers the full workspace sidebar lifecycle (add/rename/remove/restore, drag sort, scroll/collapse persistence, quick new draft, per-server-scope isolation) with an early real-host persistence gate; then adds session projection, official-read-only status icons, and relative time; and finishes with retained-scope acceptance, HIST-01..05 regression-only checks over existing official copy/revert, and a separated three-class evidence archive. Deferred items (`@` short paths/A8, add-after-auto-open/A10, session waterline, directory availability probe) are recorded in `.planning/REQUIREMENTS.md` v2 Requirements and are not part of any current phase.
 
 ## Phases
 
 **Phase Numbering:**
-- Integer phases (1, 2, 3): Planned milestone work
-- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+- Integer phases (1, 2, 3, 4, 5): Planned milestone work
+- Decimal phases (x.1, x.2): Urgent insertions (marked with INSERTED)
 
-Decimal phases appear between their surrounding integers in numeric order.
-
-- [ ] **Phase 1: Registry 核心边界与真实持久化关口** - 校正阶段状态、确认 no-op 语义并取得真实宿主持久化基线证据
-- [ ] **Phase 2: 会话投影、事件与行状态** - 精确目录会话、行级实时刷新、状态优先级与双粒度时钟
-- [ ] **Phase 3: 添加目录后自动打开** - 显式 `transitionAddOpen` 状态机自动展开并打开最近会话或草稿
-- [ ] **Phase 4: 水位线与折叠持久化** - 内存态会话水位、注意力抬升与 Registry 折叠持久化容错
-- [ ] **Phase 5: `@` 引用短路径** - 仅展示层缩短、复制恢复完整 `@path`、光标与 undo 语义
-- [ ] **Phase 6: 独立客户端修复** - `packages/client` location alias 与 `.bun-cache` 忽略
-- [ ] **Phase 7: 独立渠道与打包** - 在确认需要时按新 Rune 打包链实现 `projects` / `test` 渠道隔离
+- [ ] **Phase 1: Feature Crate Foundation & Registry Model** - Buildable isolated crate, path normalization, tolerant decode, locked remove no-op semantics, and registered Story.
+- [ ] **Phase 2: Custom Sidebar Layout Mode & Navigation Surface** - Default-off third layout mode, settings search/persistence, official shell reuse, `NavSurface::Registry` contract, A-1 Open tabs strip, and thin host adapter.
+- [ ] **Phase 3: Registry Sidebar Interactions & Persistence** - Workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, server-scope isolation, and early real-host persistence gate.
+- [ ] **Phase 4: Session Projection, Status & Relative Time** - Exact-directory root sessions, event refresh, official read-only status projection/icons, and relative time.
+- [ ] **Phase 5: Retained-Scope Acceptance & HIST Regression** - Verify retained A1–A7/A9/A12–A14/A11 fold-scroll + A-1, HIST regression-only, three evidence classes, and deferred record.
 
 ## Phase Details
 
-### Phase 1: Registry 核心边界与真实持久化关口
-**Goal**: 在继续阶段 3 或新增 Registry UI 之前，关闭 Registry 核心边界与真实持久化关口：校正阶段 1/2 文档与证据等级、确认并落实 no-op/孤立 `expanded` key 语义，并使用阶段 2 已有侧栏入口取得真实 native SQLite、Web localStorage、server scope 隔离与无变化不写存储的基线证据。
+### Phase 1: Feature Crate Foundation & Registry Model
+**Goal**: A buildable, isolated `opencode-feature-workspace-registry` crate whose registry model, directory normalization, tolerant decoding, and locked remove no-op semantics are correct and observable through the registered `Workspaces/Registry` Story.
 **Depends on**: Nothing (first phase)
-**Requirements**: REG-01, REG-02, REG-03, REG-04, REG-05, REG-06, REG-07
+**Requirements**: PLUGIN-02, PLUGIN-06, PLUGIN-07, PLUGIN-08, REG-01, REG-02, REG-04, REG-07, REG-08, REQ-plugin-isolation
 **Success Criteria** (what must be TRUE):
-  1. 阶段 1、阶段 2 与任务索引的状态准确区分模型/Story 证据、构建/检查证据与真实宿主证据，no-op 语义决策记录在独立阶段文档中。
-  2. 对已移除记录的再次移除、不可登记路径、无匹配记录（含存在孤立 `expanded` key 时）的移除均为完全 no-op，不修改时间戳或 key、不返回 changed、不写存储；首次有效移除存在可见记录时设置 `removedAt`、清理自身 key 并写入。
-  3. 通过真实 native 桌面宿主现有阶段 2 入口完成登记、重复登记、重命名、移除恢复、拖拽排序与滚动后完全退出重启，标题、原顺序/恢复顺序、排序结果与滚动位置保持且无重复记录。
-  4. 真实 Web 宿主执行同一组操作后重载/重开页面可从 localStorage 恢复；两个真实 server scope 切换后各自文档互不共享并各自恢复；无变化操作不产生真实存储写入。
-  5. 现有构建、clippy、Web 检查与 Story 记录保留其原始证据等级，不被升级为重启/持久化证明。
-**Plans**: 4/4 plans executed
-Plans:
-**Wave 1**
-- [x] 01-01-PLAN.md — 修正 remove 严格 no-op 语义与 Story No-op guard 可观察性
+  1. `opencode-feature-workspace-registry` builds as a workspace feature crate with `#![forbid(unsafe_code)]`, zero cross-feature dependencies, single files ≤800 lines, only existing kernel/platform/kit/ui layer dependencies, pinned Rune unchanged, runtime state in `StateSlots`, and no new `struct App` fields.
+  2. Directory normalization and identity follow REG-02: duplicate/trailing separators collapse, Windows `\`→`/` and drive-letter uppercase with `C:/`/UNC roots preserved, POSIX stays case-sensitive, empty/whitespace/relative paths are silently rejected without fabricating a root or writing storage, and same normalized key maps to one record (same repo in different folders/POSIX case differences are separate records; symlink/8.3/case-insensitive aliases documented as known limitations).
+  3. Registry document decoding is tolerant (REG-04): malformed `entries` drop invalid records while keeping valid ones, invalid `scrollTop` falls back to default, malformed `expanded` degrades per-entry or to empty mapping without affecting `entries`/`scrollTop`, and legacy documents missing `expanded` decode collapsed by default while preserving entries and scroll position.
+  4. Removal follows the locked ADR: only the first valid removal of an existing visible record sets `removedAt`, deletes that directory's own `expanded` key, reports changed, and writes storage; repeated removal, unregistrable path, or no matching record (including an orphan `expanded` key) is a complete no-op with no timestamp/key change and no write; rename model updates only `title` (trim-empty/unchanged/not-found stay unchanged with no write, duplicate titles allowed).
+  5. `Workspaces/Registry` Story is registered in the stories index and interactively demonstrates empty, lifecycle (register/reuse/restore/rename/remove), damaged document, no-op guard (including orphan expanded key not cleaned), path boundaries, and sorting/fold/scroll states using neutral fixture paths; Story is documented as model/Story evidence only.
+**Plans**: TBD
 
-**Wave 2** *(blocked on Wave 1 completion)*
-- [x] 01-03-PLAN.md — Native 真实宿主 SQLite 重启与无变化不写基线记录
-
-**Wave 3** *(blocked on Wave 2 completion)*
-- [x] 01-02-PLAN.md — 独立 no-op 决策记录与阶段文档证据等级校正
-- [x] 01-04-PLAN.md — Web 恢复、无变化不写与两端 server scope 隔离基线记录
-
-### Phase 2: 会话投影、事件与行状态
-**Goal**: 为每个 Registry 行提供按精确目录过滤的会话列表、行级实时事件刷新，以及与基线一致的会话状态、相对时间和双粒度时钟。
+### Phase 2: Custom Sidebar Layout Mode & Navigation Surface
+**Goal**: Users can enable the default-off "Custom sidebar / 自定义侧边栏" layout mode in settings, which persists as `newNavigation.mode = "registry"`, switches to the vertical sidebar shell with the current active server's Open tabs strip and an empty Registry list state, and leaves official Tabs/Sessions behavior and Registry storage untouched when disabled.
 **Depends on**: Phase 1
-**Requirements**: PROJ-01, PROJ-02, PROJ-03, PROJ-04, PROJ-05, PROJ-06
+**Requirements**: PLUGIN-01, PLUGIN-03, PLUGIN-04, PLUGIN-05, SET-01, SET-02, SET-03, SET-04, SET-05, SET-06, UI-01, VIS-03, X-01, X-04, REQ-layout-settings-entry
 **Success Criteria** (what must be TRUE):
-  1. 同一 git 仓库的两个本地 clone 各自只显示本目录会话，子目录会话不混入；无会话行保留空态，首屏最多 50 条。
-  2. 会话创建、归档、恢复、删除、重命名与活动事件只刷新对应可见行；未命中 ID 的事件不触发全局重扫；重连整表加载，展开未加载行懒加载且不阻塞渲染。
-  3. 非空会话响应按同一目录 key 校准服务端拼写，空响应回退本地归一，不跨行串用。
-  4. 状态优先级 `failed > approval > input > working > unread > idle`、图标/语义颜色/sr-only 文案以及 `now/Nm/Nh/Nd` 时间桶边界与原始规格一致，未来时间被钳制。
-  5. 仅当可见 `working` 行存在时运行秒级时钟；点击会话以预览 tab 打开并保留预览升级行为，既有行菜单行为不回归。
+  1. Settings → Preferences → General → Layout shows a third “自定义侧边栏” / `Custom sidebar` card with existing card size/selection/focus styling and a distinguishable preview; selecting it persists `newNavigation.mode = "registry"`, enters the vertical sidebar layout (opening the sidebar if collapsed), restores official Tabs/Sessions views when switched away, retains Registry view state when switched back, and settings search finds it via the configured keywords and locates the layout row (SET-01..04, VIS-03, REQ-layout-settings-entry).
+  2. With Custom sidebar not selected (default), the official sidebar, session list, Project state, existing settings fields, storage document reads/writes, and shortcuts show zero Registry reads/writes and no behavior change; unknown/missing `newNavigation.mode` falls back to the official default layout; existing `tabs`/`sessions` values and `sidebar_sort` are unaffected (PLUGIN-01, SET-02).
+  3. Custom mode reuses the official sidebar shell and top actions (new session, home, search sessions, automations, width drag/collapse/hover peek, title bar, window controls) and replaces only the list content area; narrow layouts keep the official narrow path and return to the custom list at standard width; empty registry shows only the empty hint and “Add local folder” action (SET-05, SET-06, UI-01).
+  4. `NavSurface::Registry` is explicitly dispatched across all navigation consumption points: visible/focus order is A-1 Open tabs strip (current active server's open drafts and saved session tabs in official rendered order, active highlight, always visible regardless of workspace state, refreshed on tab/route/server changes) → workspace rows; keyboard Up/Down/Home/End/Enter/Space and Shift+F10 work; each official UID appears at most once in `nav_order`; `nav_current`/`nav_select_now`/`nav_select_uid` resolve official UIDs; multi-select/pinned shortcut numbering is disabled in Registry mode; Open tabs activation uses official focus/open flow without creating server sessions or writing Registry; sidebar region cache/stamp inputs prevent whole-list rebuilds on streaming or other-server changes (UI-01, X-01, PLUGIN-05).
+  5. Host integration is a thin object-safe `WorkspaceRegistryHost` adapter (active scope/platform/clock/persists/route/active tab, StoragePort hydration gate `Waiting → Booted → BootedDirty → Ready`, folder picker, `open_draft_in`, `open_session`, `focus_open_tab`, open-tabs snapshot, UI host capabilities) carrying no business rules; new custom copy has at least `en` and `zh` i18n keys; official semantics remain unchanged and core touch surface stays at registration/dispatch/settings/i18n increments (PLUGIN-03, PLUGIN-04, PLUGIN-05, X-04).
 **Plans**: TBD
+**UI hint**: yes
 
-### Phase 3: 添加目录后自动打开
-**Goal**: 把“添加目录”扩展为显式、可取消、不阻塞侧栏的自动流程：登记后展开该行，等待会话数据，打开最近会话或创建草稿。
+### Phase 3: Registry Sidebar Interactions & Persistence
+**Goal**: Users can manage explicit workspace rows in the Custom sidebar — add, rename, remove/restore, drag-sort, collapse/scroll, and quick-create drafts — with per-server-scope persistence that survives restart and passes the early real-host persistence gate.
 **Depends on**: Phase 2
-**Requirements**: ADD-01, ADD-02, ADD-03
+**Requirements**: REG-03, REG-05, REG-06, REG-09, REG-11, UI-02, UI-04, UI-07, UI-08, ACT-01, ACT-02, ACT-03, ACT-04, ACT-05, ACT-06, X-02, X-03, X-05, VIS-01, VIS-02, VIS-04, REQ-workspace-per-directory, REQ-workspace-rename, REQ-workspace-remove, REQ-new-session-button
 **Success Criteria** (what must be TRUE):
-  1. 添加有历史会话的目录后自动展开该行并打开最近会话。
-  2. 添加空目录后自动展开并新建、打开草稿。
-  3. 快速连续 Add 时先前 attempt 的异步结果失效，只有最后一次 attempt 能触发打开。
-  4. 10 秒超时、打开失败与侧栏销毁均静默终止且无陈旧副作用，之后仍可再次 Add，不弹错、不阻塞侧栏。
+  1. Visible workspace rows come only from the current server scope's registry records with empty `removedAt`, sorted by `order` ascending with a stable tie-breaker; same repo in different local directories appears as two rows; unregistered directories never display and there is no `Ungrouped` fallback; row shows folder icon, `dir="auto"` single-line truncated local title, quick new-session button, more-actions menu with tooltip/aria-label/focus ring, and current open/selected highlight; clicking header toggles expand/collapse driven only by Registry `expanded` (`aria-expanded`, chevron, content) with row actions not triggering fold/drag; empty registry shows empty hint plus Add local folder (REG-05, UI-02, UI-04, REQ-workspace-per-directory).
+  2. Add/Rename/Remove/Restore: folder picker cancel is a no-op and registration never calls official project registration or creates sessions; new directory appends with `order = max(order) + 1` (removed records count) and safe non-empty default title for roots/UNC; duplicate visible directory silently reuses without write; removed directory clears `removedAt` restoring original title/order/createdAt; rename modal prefills/selects text, disables trim-empty save, `Enter`/`Escape` semantics, unchanged writes nothing, duplicate titles allowed, only local `title` changes and official project name/icon/directory/git/session stay untouched; remove confirm dialog explains sidebar-only removal with default focus Cancel and danger styling, `Escape`/cancel changes nothing, confirmed removal hides row, keeps directory/sessions reachable via official search/Inbox/deep link, and obeys the locked ADR no-op/own-expanded-key cleanup rule (REG-06, REG-07, REG-08, ACT-01..04, REQ-workspace-rename, REQ-workspace-remove).
+  3. Persistence & quick draft: drag reorder writes `order = index` only for visible rows; `scrollTop` saves per server scope with rAF coalescing (≤1 write/frame) and restores only when current `scrollTop == 0`; `expanded` persists `true` on expand and deletes the key on collapse, add/restore auto-expands and persists, untouched rows default collapsed, no-op/invalid paths never write; storage uses `opencode.global.dat` with local key `workspace-registry.v1` and non-local `<scope>\0workspace-registry.v1` (Web `localStorage` `opencode.global.dat:<key>`); switching server loads/rebuilds its own document with no shared rows/titles/order/scroll/collapse; quick new-session calls official `open_draft_in(server, directory)` (create/focus draft, no server session, no Registry/layout mutation); late old-scope callbacks are discarded (REG-03, REG-09, REG-11, ACT-05, ACT-06, REQ-new-session-button).
+  4. Menus, dialogs, a11y and failures: workspace menu supports pointer click, right-click `contextmenu`, `Shift+F10`, containing Rename and Remove workspace; overlays/dialogs use official Rune overlay layer, close on outside click/Escape, capture/restore focus, and clean up uncommitted state on close/server switch; all interactions keyboard operable with visible focus and accessible names/descriptions, color never sole carrier; semantic theme tokens adapt light/dark/high-contrast and RTL/LTR; failures give non-blocking Toast feedback without half-updated UI; malformed path/title/scroll input never panics (UI-07, UI-08, X-02, X-03, X-05, VIS-01, VIS-02, VIS-04).
+  5. Early real-host persistence gate: in an isolated real native host (SQLite, full exit/restart) and Web host (localStorage reload), a seeded existing Registry document is not overwritten on cold start (`Waiting → Booted → BootedDirty → Ready`), register/rename/remove/restore/sort/collapse(`expanded`)/scroll persist across restart/reload, no-change operations cause no storage write, and a real local + distinct non-local server scope show isolated documents with no cross-scope writes; observations are recorded separately as real-host evidence (not Story/build) (REG-03, REG-11).
 **Plans**: TBD
+**UI hint**: yes
 
-### Phase 4: 水位线与折叠持久化
-**Goal**: 实现完整的会话水位内存行为，并把行展开状态统一接入 Registry 持久化文档与容错解码，在首个真实折叠入口完成真实宿主证据。
+### Phase 4: Session Projection, Status & Relative Time
+**Goal**: Expanded workspace rows show up to 50 matching root sessions with accurate status icons, relative timestamps, event-driven refresh, and official session opening.
 **Depends on**: Phase 3
-**Requirements**: WATER-01, WATER-02, WATER-03, WATER-04, WATER-05, WATER-06
+**Requirements**: UI-03, STAT-01, STAT-02, STAT-03, STAT-04, STAT-05, STAT-06, STAT-07, REQ-session-status-icons, REQ-session-relative-time
 **Success Criteria** (what must be TRUE):
-  1. 默认显示 5 条，`Show N more` 每次 +5，剩余不超过 5 时一次全部展开并隐藏按钮；总数不超过 5 不折叠；没有 `Show less`。
-  2. `working`、`approval`、`input` 或 active 会话在首 50 条内时自动抬升水位，`unread` / `failed` / `idle` 不抬升；稳态零写入；折叠重置后不被立即顶回；水位不持久化。
-  3. 行展开/折叠与 Add 后自动展开统一使用 Registry `expanded` 映射并跨重启保持；未操作行仍折叠，不可用行不能展开；折叠时删除对应 key。
-  4. 旧文档或损坏的 `expanded` 只丢失非法项或回退空映射，不丢 `entries` / `scrollTop`。
-  5. 首个真实折叠写入入口接入时，真实宿主验证展开写入、折叠删除、移除清理、跨 server 隔离以及孤立 key 组合下的完全 no-op。
+  1. Expanded workspace rows show only root sessions whose directory exactly equals the workspace directory (`parentID == null`, non-archived, same server, no sub-session/subdirectory sessions), ordered by recent activity/update descending, max 50, no cursor pagination; no-session rows remain with empty state; expanding a row with no data and an available directory lazy-loads once without blocking render; collapsed rows keep no active polling; clicking/Enter on a session opens it via official tab/preview-upgrade/selected-highlight/read-clear flow; no-session rows render no clickable ghost items (UI-03, STAT-07).
+  2. Each row displays at most one primary status from the official read-only status projection with strict priority `failed > approval > input > working > unread > idle`; failed does not require unread; permission approval maps to `approval`, user-input interactions map to `input`; unread shows the single success completion check (✓) shared with completed-unread and disappears to idle after read/open; working ring overrides the checkmark and becomes the check after finish; muted sessions follow official mute semantics; icons/semantic colors follow STAT-02 and remain clear in light/dark/high-contrast/reduced-motion; status reflects in real time on visible rows (STAT-01..04, REQ-session-status-icons).
+  3. Event refresh is incremental: `session.created` matches visible rows by directory; archive/unarchive/delete/rename refresh only related rows via `sessionID → rowKey`; unmatched pure-ID events are ignored without global rescan; `session.deleted` removes row session before refresh; activity events coalesce per microtask/batch and single-flight per row, ignoring `reason == "shutdown"`; reconnect reloads the full table; stale async query responses cannot revive deleted items (UI-03, STAT-04).
+  4. Relative time uses four buckets (`<60s` now, `<60m` Nm, `<24h` Nh, else Nd floor with no 7-day week/month/year extension); exact boundaries 59/60s, 3599/3600s, 86399/86400s fall into the next bucket; future timestamps clamp to now and never show negative; copy is i18n-localized with tabular-nums ~11px muted text; the shared minute clock/quantized buckets avoid per-row timers and global second refresh for plain text, while working rings use the existing animation pipeline and global frame throttle; collapsed/hidden views consume no extra polling (STAT-05, STAT-06, REQ-session-relative-time).
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 5: Retained-Scope Acceptance & HIST Regression
+**Goal**: The retained v2 scope (A1–A7, A9, A12–A14, A11 fold/scroll part, and A-1) is verified with three separated evidence classes, HIST-01..05 copy/revert flows are regression-verified with no reimplementation, and deferred items are recorded out of the current round.
+**Depends on**: Phase 1, Phase 2, Phase 3, Phase 4
+**Requirements**: HIST-01, HIST-02, HIST-03, HIST-04, HIST-05, X-06, X-07, REQ-message-copy-undo
+**Success Criteria** (what must be TRUE):
+  1. Every retained requirement-v2 §6.1 scenario (A1–A7, A9, A12–A14, A11 fold/scroll part) and A-1 has a recorded observation labeled model/Story evidence, build/check evidence, or real-host evidence; no class is upgraded into another; deferred A8/MENT, A10/UI-06, UI-05 waterline, and REG-10 availability probe (plus orphan expanded-key maintenance) are explicitly marked not delivered and recorded as deferred (X-07, X-06).
+  2. HIST regression-only complete: official message menu actions “Copy message”, “Fork from here”, “Revert to this message/Undo” work for user and assistant messages; copy content is complete (user message includes full `@path`) with lightweight feedback and empty-message guard; fork inherits context per official parent/subagent/busy restrictions; revert restores messages + draft and, in snapshot-enabled Git workspaces, restores snapshot-tracked files, while non-Git/non-snapshot directories only roll back messages/draft with that limitation stated; Undo toast, failure/timeout UI restore, in-progress disable, and sub-session fork/revert restrictions hold; no second copy/undo implementation is added and the custom sidebar does not bypass or break these flows (HIST-01..05, REQ-message-copy-undo).
+  3. Isolation and hygiene checks: with Custom sidebar off there are zero Registry storage reads/writes and no UI/behavior changes; official Tabs/Sessions/Projects regression passes; `git diff` core touch surface stays within the agreed minimal surface and request baseline files (`requirement-v2.md`, `requirement.md`, images) are unmodified; `cargo build -p opencode-desktop`, feature clippy, `pwsh scripts/web.ps1 -Check`, and `pwsh scripts/guardrails.ps1` (including arch-check, file-size, i18n, Story order) pass; privacy checks confirm no personal paths/credentials/real session IDs in docs/Story/logs; no automated tests were added under `packages/desktop` (X-06, X-07).
+  4. Evidence archive separates model/Story, build/check, and real-host evidence; real native SQLite full-exit restart, Web localStorage reload, and real local + distinct non-local server scope isolation have real-host records; any unverified real-host items (e.g. remote picker interaction, full theme/RTL/high-contrast visual matrix not yet observed) are explicitly listed as pending rather than assumed (X-07).
 **Plans**: TBD
 
-### Phase 5: `@` 引用短路径
-**Goal**: 仅在展示层缩短文件引用并在同一 draft 或同一消息内消歧；复制、正文、wire、模型输入与提交始终保持完整 `@path`。
-**Depends on**: Phase 4
-**Requirements**: MENT-01, MENT-02, MENT-03, MENT-04, MENT-05
-**Success Criteria** (what must be TRUE):
-  1. 同一作用域唯一 basename 显示 basename，多个同名文件显示最短可区分后缀；根路径与尾分隔符不退化，大小写敏感。
-  2. 已发送消息与 composer file pill 显示短标签，`title` / `data-path` / 数据结构保留完整路径；提交与 wire 始终使用完整 `@path`。
-  3. 从短标签任意位置复制消息选区都恢复完整 mention；mention 后继续输入正文不会重开 `@` 菜单，undo 与光标偏移保持正确。
-  4. 全局 workspace 同名消歧、wire/正文格式变更与 TUI/core/server 改动保持排除。
-**Plans**: TBD
+## Deferred (Not in Current Round)
 
-### Phase 6: 独立客户端修复
-**Goal**: 迁移仍适用于当前 `dev` 的小型独立修复，不夹带 Registry UI 或旧架构实现。
-**Depends on**: Phase 5
-**Requirements**: CLIENT-01, CLIENT-02, CLIENT-03
-**Success Criteria** (what must be TRUE):
-  1. `packages/client` location 资源具备 canonical → requested alias 注册表，`agent` / `vcs` 在客户端与服务端路径拼写分叉时仍能解析。
-  2. 回归测试覆盖 canonical/requested 双向场景，包括 Add-folder 自动打开草稿后 agent 可解析、分支可显示、提交不被 `agentMissing` 永久阻塞。
-  3. 未启用 alias 的资源行为与公开接口不变；`.bun-cache` 被 git 忽略且不删除已有用户文件；`script/check-greys.ts` 不重复迁移。
-**Plans**: TBD
+Tracked in `.planning/REQUIREMENTS.md` v2 Requirements and `.planning/STATE.md` Deferred Items:
 
-### Phase 7: 独立渠道与打包
-**Goal**: 在用户确认仍需要独立安装包的前提下，按新 Rune 打包链现状重新设计并实现可与官方并存的 `projects` / `test` 渠道身份与服务隔离，不复活旧 Electron 打包链。
-**Depends on**: Phase 6
-**Requirements**: PKG-01, PKG-02, PKG-03, PKG-04
-**Success Criteria** (what must be TRUE):
-  1. 渠道身份、协议、端口、数据库与注册文件命名由 channel 派生；默认 channel 未设置或无法识别时选择 `projects`，且无自动更新源。
-  2. 捆绑 CLI 使用同一 channel 构建；构建期校验实际 CLI 版本与预期一致，服务探测遵循同一命名规则。
-  3. 各渠道可与官方应用并存，不覆盖应用 ID、协议、快捷方式或卸载身份；Registry 重命名不写 `project` 表 `name` / `icon`。
-  4. 在新 Rune 打包链支持的平台完成构建与安装/启动人工验收；若阶段 8 未获确认或链条尚不支持，明确标记未实施/未验证，不用旧 Electron 结果替代。
-**Plans**: TBD
+- `@` reference short paths — MENT-01..08 / A8 (incl. `REQ-file-mention-short-path`), D2 / CR-01
+- Add-after-auto-open — UI-06 / A10 (incl. `REQ-add-open-auto-flow`, `REQ-add-open-state-machine`), D3 / CR-01
+- Session waterline — UI-05 / A11 part, D4 / CR-01 (boundary `index < 50` per CR-02 when restored)
+- Directory availability probe / unavailable state — REG-10 / A11 part, D5 / CR-01
+- Orphan `expanded` key cleanup/maintenance API/UI — locked ADR Deferred
 
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Registry 核心边界与真实持久化关口 | 4/4 | In Progress | - |
-| 2. 会话投影、事件与行状态 | 0/TBD | Not started | - |
-| 3. 添加目录后自动打开 | 0/TBD | Not started | - |
-| 4. 水位线与折叠持久化 | 0/TBD | Not started | - |
-| 5. `@` 引用短路径 | 0/TBD | Not started | - |
-| 6. 独立客户端修复 | 0/TBD | Not started | - |
-| 7. 独立渠道与打包 | 0/TBD | Not started | - |
+| 1. Feature Crate Foundation & Registry Model | 0/TBD | Not started | - |
+| 2. Custom Sidebar Layout Mode & Navigation Surface | 0/TBD | Not started | - |
+| 3. Registry Sidebar Interactions & Persistence | 0/TBD | Not started | - |
+| 4. Session Projection, Status & Relative Time | 0/TBD | Not started | - |
+| 5. Retained-Scope Acceptance & HIST Regression | 0/TBD | Not started | - |
