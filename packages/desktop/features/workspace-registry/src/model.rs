@@ -92,8 +92,9 @@ impl WorkspaceRegistry {
         Self::decode(value, None)
     }
 
-    /// Like [`Self::from_json`], also normalizing each accepted directory spelling and enforcing
-    /// one record per normalized directory key for the host platform (first valid record wins).
+    /// Like [`Self::from_json`], also normalizing each accepted directory spelling and each
+    /// `expanded` key to its platform `directory_key`, and enforcing one record per normalized
+    /// directory key for the host platform (first valid record wins).
     pub fn from_json_for(value: &Value, platform: HostPlatform) -> Self {
         Self::decode(value, Some(platform))
     }
@@ -135,7 +136,13 @@ impl WorkspaceRegistry {
             .into_iter()
             .flatten()
             .filter(|(_, value)| value.as_bool() == Some(true))
-            .map(|(key, _)| (key.clone(), true))
+            .map(|(key, _)| {
+                let key = match platform {
+                    Some(platform) => directory_key(key, platform),
+                    None => key.clone(),
+                };
+                (key, true)
+            })
             .collect();
         let version = value
             .get("version")

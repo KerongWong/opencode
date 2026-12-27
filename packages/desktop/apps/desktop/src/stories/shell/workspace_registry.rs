@@ -274,7 +274,11 @@ fn reset(s: &mut App) {
                     { "directory": " C:\\work", "title": "Leading space", "order": 9, "createdAt": 100 },
                     { "directory": "c:\\work \\", "title": "Trailing space", "order": 10, "createdAt": 110 },
                 ],
-                "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
+                "expanded": {
+                    (alpha_key): true,
+                    (directory_key("relative/path", platform)): true,
+                    (unnormalized_delta.clone()): true,
+                },
             }),
             HostPlatform::Darwin | HostPlatform::Linux => json!({
                 "version": "workspace-registry.v1",
@@ -290,7 +294,11 @@ fn reset(s: &mut App) {
                     { "directory": "/work/alpha ", "title": "Trailing space", "order": 8, "createdAt": 90 },
                     { "directory": " /work/alpha", "title": "Leading space", "order": 9, "createdAt": 100 },
                 ],
-                "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
+                "expanded": {
+                    (alpha_key): true,
+                    (directory_key("relative/path", platform)): true,
+                    (unnormalized_delta.clone()): true,
+                },
             }),
         },
         _ => json!({ "version": "workspace-registry.v1", "entries": [], "scrollTop": 0 }),
@@ -395,8 +403,12 @@ fn view(s: &App, p: &Pal) -> El {
         != directory_key("/work/alpha", HostPlatform::Linux);
     let leading_space_rejected = !registrable(" /work/alpha", HostPlatform::Linux)
         && !registrable(" C:\\work", HostPlatform::Win32);
+    let expanded_win_raw = "d:\\work\\\\delta\\";
+    let expanded_posix_raw = "/work//delta/";
+    let expanded_win = directory_key(expanded_win_raw, HostPlatform::Win32);
+    let expanded_posix = directory_key(expanded_posix_raw, HostPlatform::Linux);
     let path_boundaries = format!(
-        "Win32: c:\\work\\ → {win_work} (default title {})\nWin32: C:/ → {win_root} (default title {})\nWin32: \\\\server\\share → {unc} (default title {})\nWin32: d:\\work\\\\alpha\\ → {win_nested} (default title {})\nWin32: c:\\work \\ → {win_trailing} (default title [{}] keeps trailing space)\nPOSIX: /work//alpha/ → {posix_alpha} (default title {}); /work/Alpha and /work/alpha stay distinct\nPOSIX: /work/alpha  → {posix_trailing} (default title [{}]); distinct key from /work/alpha: {posix_trailing_distinct}\nPOSIX: / → {posix_root} (default title {})\nLeading-space paths rejected (not absolute): {leading_space_rejected}\nRejected: relative/path, empty, whitespace-only; duplicate normalized key keeps the first valid record",
+        "Win32: c:\\work\\ → {win_work} (default title {})\nWin32: C:/ → {win_root} (default title {})\nWin32: \\\\server\\share → {unc} (default title {})\nWin32: d:\\work\\\\alpha\\ → {win_nested} (default title {})\nWin32: c:\\work \\ → {win_trailing} (default title [{}] keeps trailing space)\nPOSIX: /work//alpha/ → {posix_alpha} (default title {}); /work/Alpha and /work/alpha stay distinct\nPOSIX: /work/alpha  → {posix_trailing} (default title [{}]); distinct key from /work/alpha: {posix_trailing_distinct}\nPOSIX: / → {posix_root} (default title {})\nLeading-space paths rejected (not absolute): {leading_space_rejected}\nExpanded raw keys normalized: Win32 {expanded_win_raw} → {expanded_win}; POSIX {expanded_posix_raw} → {expanded_posix}\nRejected: relative/path, empty, whitespace-only; duplicate normalized key keeps the first valid record",
         default_title(&win_work),
         default_title(&win_root),
         default_title(&unc),
