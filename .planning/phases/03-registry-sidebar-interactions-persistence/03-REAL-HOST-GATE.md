@@ -78,7 +78,9 @@ Therefore the originally anticipated missing `wasm32-unknown-unknown` target is 
 
 ## 3. Real-Host Evidence (attended/manual; all items pending or blocked)
 
-**Current overall status:** Native SQLite gate `pending (manual/human-attended)`; Web localStorage gate `blocked/pending` (missing `wasm-bindgen` CLI and served bundle); real local + distinct non-local scope gate `pending (manual/human-attended)`; visual backstops `pending (manual/human-attended)`. No real-host pass is claimed.
+**Current overall status:** Native SQLite gate is **partially observed (agent-driven synthetic input; see §4–§5)** and remains `human_needed` overall because the full attended visual/interaction/scope matrix is incomplete; Web localStorage gate is `blocked/pending` (missing `wasm-bindgen` CLI and served bundle); real local + distinct non-local scope gate is `pending (manual/human-attended)`; visual backstops are partly observed (`right-click` and `Shift+F10` menus, row fold) and otherwise `pending (manual/human-attended)`. No full real-host pass is claimed.
+
+The §3.1 checklist rows below preserve the original pre-session `pending (manual/human-attended)` labels; observed items from the subsequent agent-driven native session are recorded in §4–§5 and the remaining items are listed there. Same-value/no-change SQL observations must still be paired with the code write-gate audit because SQL only updates a row when `value` differs from the excluded value.
 
 ### 3.1 Native SQLite full-exit/restart checklist
 
@@ -189,7 +191,7 @@ All items in this subsection are **pending (manual/human-attended)** unless an a
 |----------------|--------|
 | Model/Story (`Workspaces/Registry`, headless) | Recorded in section 1 (G1 scroll trigger, no-op guard, fold/order, damaged/legacy/path boundaries); `persists() == false`; not real-host proof. |
 | Build/check | Recorded in section 2 (checks/clippy/build/guardrails 14/14; `web.ps1 -Check` pass diagnostic); not real-host proof. |
-| Real-host — native SQLite full-exit/restart | **pending (manual/human-attended)** — no attended session performed. |
+| Real-host — native SQLite full-exit/restart | **partially observed (agent-driven synthetic input, §4–§5)** — seeded cold start, add/auto-expand, rename, remove/restore, drag reorder, collapse/expand, `scrollTop > 0` restore, no-change duplicate/unchanged/cancel session, right-click/Shift+F10 menus and row fold observed on real native host; full manual visual matrix and remaining no-op/theme/RTL/reduced-motion items still pending. |
 | Real-host — Web localStorage reload | **blocked/pending** — missing `wasm-bindgen` CLI and `target/web` served bundle; wasm32 target present in `packages/desktop` 1.99.1 toolchain; Windows/wasm fallback risk unverified; no toolchain install. |
 | Real-host — real local + distinct non-local scope | **pending (manual/human-attended)** — needs second real non-local server. |
 | Visual backstops (narrow/sidebar resize, theme/high-contrast, RTL/LTR, reduced motion) | **pending (manual/human-attended)**. |
@@ -260,3 +262,38 @@ This session was executed on the actual built native host (`packages/desktop/tar
 - Narrow-width/sidebar-resize, theme/high-contrast matrix, RTL/LTR matrix, reduced-motion, keyboard pointer interactions outside the above: **pending (manual/human-attended)**.
 
 Overall gate status remains **human_needed / partial real-host observation**, not passed; `03-VERIFICATION.md` remains `human_needed`.
+
+---
+
+## 5. Extended Agent-Driven Native Real-Host Observations (2026-12-27)
+
+Executed on the same real native host (`packages/desktop/target/debug/opencode-desktop.exe --live`, `RUNE_DIRS_ROOT=D:\rune-verify\scratch`) with synthetic Windows pointer/keyboard automation only; no force-kill was used. This complements §4 and supersedes the §4 “scrollTop > 0 pending” item. It remains real-host evidence with synthetic-attendance caveat, not manual/human-attended evidence and not Story/build evidence.
+
+### Extended setup
+
+- Added neutral directories `D:\rune-verify\scroll-01` … `scroll-12` through the official native folder picker; all auto-expanded. Registry document had 14 entries (`folder-a`, `folder-b`, `scroll-01`…`scroll-12`).
+- The sidebar overflowed and became actually scrollable (14 entries expanded); this made `scrollTop > 0` observable instead of clamped at `0`.
+- Normal exit was again titlebar close → “OpenCode 会在后台保持运行” confirmation → click `退出`; process exited normally.
+
+### Observed extended checks
+
+| Observed check | Result |
+|---|---|
+| `scrollTop > 0` write | After adding overflow rows and wheel-scrolling the sidebar to the bottom (`scroll-07`…`scroll-12` plus `添加本地文件夹` visible), SQLite row `state(name='opencode.global.dat', key='workspace-registry.v1')` persisted `"scrollTop":515.8333129882812` with 14 entries; `updated_at=1798371981079`. |
+| `scrollTop > 0` restore across full exit/restart | Relaunched the same isolated host; the sidebar restored the same scroll position (showing `scroll-07` partial at top, then `scroll-08`..`scroll-12`, and the add button). |
+| No-change restart with nonzero scroll | Relaunched and normal-quit without any user change: `updated_at` stayed `1798371981079` and `scrollTop` stayed `515.8333129882812`; the stored document was unchanged. |
+| Rename dialog unchanged save | More menu → `重命名工作区` dialog opened with the title prefilled and selected (`scroll-12`); pressing Enter without changes closed the dialog and changed no registry value. Earlier session also observed the same unchanged prefill/selection for `本地项目A` and Escape closed the dialog with no change. |
+| Duplicate visible add | With `folder-a` already registered, opened Add local folder picker and chose `folder-a` again; no duplicate row appeared and the list stayed at 14 entries. |
+| Remove dialog cancel | More menu → `移除工作区` opened the native overlay dialog titled `移除工作区` with explanation text (`仅从自定义侧边栏移除 … 文件夹、会话和数据不会被删除；再次添加该文件夹即可恢复。`), `取消` and danger-styled `移除工作区` buttons. Pressing Escape closed the dialog and the row remained (no registry change). |
+| Clean no-change session zero-write comparison | Baseline before a no-change session: `updated_at=1798372150841`, value SHA-256 `910c176ab406dcdb34345633e07c0b5622eebc815f63ab8e6b3a7e8483c4ab7b`, `scrollTop=515.8333129882812`, 14 entries. In one session performed duplicate add of `folder-a`, unchanged Rename save on `scroll-12`, and Remove-dialog Escape cancel; waited ~2.5 s, normal-quit, then SQLite row had the **same** `updated_at=1798372150841` and identical SHA-256. (SQL only updates a row when `value` differs; pair with the write-gate code audit.) |
+| Right-click context menu | Right-click on the `scroll-12` row in the running sidebar opened the row menu (`重命名`, `移除工作区`). |
+| Row click/fold observation | A left click on the `scroll-12` row header collapsed/expanded fold state: chevron changed and scroll-12 lost its `"expanded": true` key; final SQLite had 14 entries and 12 `expanded` keys (the `scroll-12` key was gone). |
+| Keyboard `Shift+F10` menu | After the row was focused, pressing `Shift+F10` opened the same row menu (`重命名`, `移除工作区`); Escape closed it. |
+| Final state after interaction session | Normal exit; SQLite `workspace-registry.v1` row `updated_at=1798372466546`, `scrollTop=488.83331298828125`, 14 entries, 12 expanded keys (row focus/scrolled-into-view changed scrollTop from 515.8333 to 488.8333). |
+
+### Still pending / blocked after the extended session
+
+- Remaining no-change operation probes: repeated remove of an already-removed row, malformed/invalid path selection, exact same-value scroll/collapse triggers, empty/whitespace rename Save-disabled behavior (visual disabled state not confirmed), and official project/session isolation assertions beyond the registry document.
+- Web served localStorage reload gate: **blocked/pending** — missing `wasm-bindgen` CLI matching `Cargo.lock` and absent `packages/desktop/target/web` served bundle; Windows/wasm `HostPlatform::current()` fallback caveat remains unverified; no toolchain was installed.
+- Real local + distinct non-local server scope isolation: **pending (manual/human-attended)** — requires a second real non-local server and scope switching; not substituted with two local/sidecar endpoints.
+- Full visual/interaction matrices: narrow-width/sidebar resize (136–640pt), light/dark/high-contrast themes, RTL/LTR, reduced-motion, complete keyboard Tab/arrow/Home/End/focus restoration matrix, quick-new draft opening (ACT-05), removal reachability via official search/Inbox/deep links (ACT-04), and official project/session untouched assertions remain pending or only partially observed. No full Phase 3 pass is claimed; `03-VERIFICATION.md` remains `human_needed`.
