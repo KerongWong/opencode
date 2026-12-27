@@ -121,13 +121,16 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
                     scope_state.spelling_stamp.set(None);
                 }
                 let saved = doc.scroll_top();
+                let restoring = scope_state.scroll.restore_issued.get();
                 scope_state.phase = Phase::Ready(doc);
                 scope_state.scroll.saved.set(saved);
                 if !(rendered && scope_state.scroll.observed.get() > 0.0) {
                     scope_state.scroll.observed.set(0.0);
                 }
-                scope_state.scroll.restore_pending.set(true);
-                scope_state.scroll.restore_issued.set(false);
+                if !restoring {
+                    scope_state.scroll.restore_pending.set(true);
+                    scope_state.scroll.restore_issued.set(false);
+                }
                 scope_state.scroll.restore_armed.set(false);
                 scope_state.session_cache.replace(None);
                 return true;
@@ -188,14 +191,30 @@ fn drain_scroll(host: &mut dyn WorkspaceRegistryHost) {
         scroll.observed.set(offset);
         if scroll.restore_pending.get() {
             if offset > 0.0 {
+                let restored = scroll.restore_issued.get();
                 scroll.restore_pending.set(false);
                 scroll.restore_issued.set(false);
+                // The one-shot restore may be clamped by the current viewport/content height;
+                // that clamped mount offset is not a user scroll and must not overwrite the saved
+                // offset. Several observer frames at the same landed offset can follow; ignore
+                // them until the user scrolls to a different offset (IN-03).
+                if restored {
+                    let saved = scroll.saved.get();
+                    scroll.restore_ignore.set((offset != saved).then_some(offset));
+                    return;
+                }
             } else if scroll.saved.get() == 0.0 {
                 scroll.restore_pending.set(false);
                 return;
             } else {
                 return;
             }
+        }
+        if let Some(ignored) = scroll.restore_ignore.get() {
+            if offset == ignored {
+                return;
+            }
+            scroll.restore_ignore.set(None);
         }
         if scroll.saved.get() == offset {
             return;

@@ -47,6 +47,9 @@ pub(crate) struct ScrollState {
     pub(crate) restore_issued: Cell<bool>,
     /// Set by a render of the scope's view, cleared when hydration arms a fresh restore.
     pub(crate) restore_armed: Cell<bool>,
+    /// Clamped offset reported by the one-shot restore; repeated observer frames at this same
+    /// offset are restore settling, not user scrolling, and must not overwrite the saved offset.
+    pub(crate) restore_ignore: Cell<Option<f64>>,
 }
 
 pub(crate) struct SessionRowCache {
@@ -75,6 +78,7 @@ impl ScopeState {
                 restore_pending: Cell::new(true),
                 restore_issued: Cell::new(false),
                 restore_armed: Cell::new(false),
+                restore_ignore: Cell::new(None),
             }),
             session_cache: RefCell::new(None),
             spelling_checked: Cell::new(false),
@@ -359,6 +363,7 @@ impl State {
                 state.scroll.observed.set(0.0);
                 state.scroll.restore_pending.set(true);
                 state.scroll.restore_issued.set(false);
+                state.scroll.restore_ignore.set(None);
             }
             state.scroll.restore_armed.set(true);
         }
