@@ -3,17 +3,17 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 1
 current_phase_name: Feature Crate Foundation & Registry Model
-status: executing
-stopped_at: Phase 1 context gathered
-last_updated: "2026-12-27T03:54:54.118Z"
+status: verifying
+stopped_at: Completed 01-01-PLAN.md
+last_updated: "2026-12-27T04:07:14.904Z"
 last_activity: 2026-12-27
 last_activity_desc: Milestone v1.0 roadmap created (5 phases, 68 requirements mapped)
-state_head: 49358022bbb1c3e7983f63e90d481ccd7d330f70
+state_head: d37cf4672056a5846773cc0fcf610631407b02fe
 progress:
   total_phases: 5
   completed_phases: 0
   total_plans: 1
-  completed_plans: 0
+  completed_plans: 1
 milestone_name: Custom Sidebar Core
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 
 Phase: 1 (Feature Crate Foundation & Registry Model) — READY TO EXECUTE
 Plan: 0 of 0 in current phase
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-27 — Milestone v1.0 roadmap created (5 phases, 68 requirements mapped)
 
 ## Performance Metrics
@@ -51,6 +51,11 @@ Last activity: 2026-12-27 — Milestone v1.0 roadmap created (5 phases, 68 requi
 - Trend: Stable
 
 *Updated after each plan completion*
+**Per-Plan Metrics:**
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 01 P01 | 10 min | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -64,6 +69,8 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Planning]: CR-03 — copy/undo uses HIST-01..05 regression-verify-only semantics over existing official capability; no reimplementation.
 - [Planning]: A-1 Open tabs strip is an approved contract exception revising REG-05/UI-01 empty state; P1/D6 hydration gate and P2/D7 official read-only status projection approved.
 - [Planning]: Approach B phases = Phase 1 Slice 0, Phase 2 Slice 1 layout/nav shell, Phase 3 Slice 1 sidebar+persistence+early real-host gate, Phase 4 Slice 2 core, Phase 5 Slice 4 acceptance/HIST/evidence.
+- [Phase 01]: Accepted A1: platform-aware decode normalizes accepted entry.directory spelling immediately per REG-01 while preserving D-05 first-valid-wins and D-03 tolerant recovery.
+- [Phase 01]: Found actions.rs::set_scroll_top reports changed=false while changing scrollTop; not fixed because actions.rs is outside Phase 1 planned files; flagged for Phase 3/real-host persistence gate.
 
 ### Pending Todos
 
@@ -87,6 +94,6 @@ Items acknowledged and deferred for this round:
 
 ## Session Continuity
 
-Last session: 2026-12-27T03:26:30.482Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-feature-crate-foundation-registry-model/01-CONTEXT.md
+Last session: 2026-12-27T04:07:14.799Z
+Stopped at: Completed 01-01-PLAN.md
+Resume file: None

@@ -28,7 +28,8 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
   3. Registry document decoding is tolerant (REG-04): malformed `entries` drop invalid records while keeping valid ones, invalid `scrollTop` falls back to default, malformed `expanded` degrades per-entry or to empty mapping without affecting `entries`/`scrollTop`, and legacy documents missing `expanded` decode collapsed by default while preserving entries and scroll position.
   4. Removal follows the locked ADR: only the first valid removal of an existing visible record sets `removedAt`, deletes that directory's own `expanded` key, reports changed, and writes storage; repeated removal, unregistrable path, or no matching record (including an orphan `expanded` key) is a complete no-op with no timestamp/key change and no write; rename model updates only `title` (trim-empty/unchanged/not-found stay unchanged with no write, duplicate titles allowed).
   5. `Workspaces/Registry` Story is registered in the stories index and interactively demonstrates empty, lifecycle (register/reuse/restore/rename/remove), damaged document, no-op guard (including orphan expanded key not cleaned), path boundaries, and sorting/fold/scroll states using neutral fixture paths; Story is documented as model/Story evidence only.
-**Plans**: TBD
+**Plans**: 1/1 plans executed
+- [x] 01-01-PLAN.md
 
 ### Phase 2: Custom Sidebar Layout Mode & Navigation Surface
 **Goal**: Users can enable the default-off "Custom sidebar / 自定义侧边栏" layout mode in settings, which persists as `newNavigation.mode = "registry"`, switches to the vertical sidebar shell with the current active server's Open tabs strip and an empty Registry list state, and leaves official Tabs/Sessions behavior and Registry storage untouched when disabled.
@@ -96,7 +97,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Feature Crate Foundation & Registry Model | 0/TBD | Not started | - |
+| 1. Feature Crate Foundation & Registry Model | 1/1 | In Progress | - |
 | 2. Custom Sidebar Layout Mode & Navigation Surface | 0/TBD | Not started | - |
 | 3. Registry Sidebar Interactions & Persistence | 0/TBD | Not started | - |
 | 4. Session Projection, Status & Relative Time | 0/TBD | Not started | - |
