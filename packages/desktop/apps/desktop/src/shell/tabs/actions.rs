@@ -13,6 +13,8 @@ pub(crate) enum NavSurface {
     Narrow,
     /// Sidebar: the sessions list.
     Sessions,
+    /// Custom workspace-registry sidebar list.
+    Registry,
     /// Tabs: pins and open tabs, at the side or the top.
     Tabs,
 }
@@ -766,6 +768,7 @@ impl App {
     /// The Sidebar sorted by Manual is side tabs (`NavSurface::Tabs` in the vertical layout).
     pub(crate) fn nav_surface(&self) -> NavSurface {
         if self.narrow() { return NavSurface::Narrow; }
+        if self.settings.new_navigation.registry_list() { return NavSurface::Registry; }
         if self.settings.new_navigation.recent_list() { NavSurface::Sessions } else { NavSurface::Tabs }
     }
 
@@ -774,6 +777,7 @@ impl App {
     pub(crate) fn nav_order(&self) -> Vec<String> {
         let order = match self.nav_surface() {
             NavSurface::Sessions => crate::shell::navigation::list::visible_uids(self),
+            NavSurface::Registry => crate::registry::nav_order(self),
             NavSurface::Tabs => crate::shell::navigation::tabs::visible_uids(self),
             NavSurface::Narrow => crate::shell::narrow::nav_order(self),
         };

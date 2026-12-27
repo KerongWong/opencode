@@ -14,8 +14,15 @@ use crate::preferences::PreferenceRow;
 use crate::{change_settings, setting_at};
 
 fn pick_mode(host: &mut dyn SettingsHost, mode: NavMode, tx: &mut Tx) {
+    let previous = host.settings().new_navigation.mode;
     change_settings(host, |x| x.new_navigation.mode = mode);
+    // Switch the layout target before opening: `open_sidebar` delegates to `toggle_sidebar`,
+    // which no-ops while the current layout has no sidebar (`shows_sidebar()`), and the layout
+    // only changes inside `sync_tab_layout`.
     host.sync_tab_layout(tx);
+    if mode == NavMode::Registry && previous != NavMode::Registry {
+        host.open_sidebar(tx);
+    }
 }
 
 pub(crate) const PREFERENCES: &[PreferenceRow] = &[];
@@ -30,6 +37,7 @@ pub(crate) fn rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec
                 NavMode::Tabs => ("new-nav-mode-tabs", Sketch::Top),
                 NavMode::Sessions if nav.sidebar_sort == SidebarSort::Manual => ("new-nav-mode-sessions", Sketch::Side),
                 NavMode::Sessions => ("new-nav-mode-sessions", Sketch::List),
+                NavMode::Registry => ("new-nav-mode-registry", Sketch::Registry),
             };
             r.child(
                 card(p, key, mode.label(), sketch, mode == nav.mode)

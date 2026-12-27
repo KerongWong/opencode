@@ -442,11 +442,11 @@ impl Settings {
         self.new_navigation.recent_list()
     }
 
-    /// The shell layout: top tabs for Tabs, the side column for the Sidebar.
+    /// The shell layout: top tabs for Tabs, the side column for the Sidebar or custom registry.
     pub fn effective_tab_layout(&self) -> TabLayout {
         match self.new_navigation.mode {
             new_navigation::NavMode::Tabs => TabLayout::Horizontal,
-            new_navigation::NavMode::Sessions => TabLayout::Vertical,
+            new_navigation::NavMode::Sessions | new_navigation::NavMode::Registry => TabLayout::Vertical,
         }
     }
 

@@ -165,7 +165,7 @@ fn sidebar_shows_draft_title(s: &App) -> bool {
     use crate::tabs::actions::NavSurface;
     s.shows_sidebar()
         && (*rune::Tracked::untracked(&s.sidebar_open) || s.peek_state().shown())
-        && s.nav_surface() == NavSurface::Sessions
+        && matches!(s.nav_surface(), NavSurface::Sessions | NavSurface::Registry)
 }
 
 fn composer_on_change_guards(s: &App) -> (u64, u64, u64, u64, u64, u64, u64) {
