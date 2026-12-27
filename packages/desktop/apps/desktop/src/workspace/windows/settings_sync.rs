@@ -148,6 +148,13 @@ impl App {
             || prev.effective_tab_layout() != self.settings.effective_tab_layout();
         if nav_changed {
             self.sync_tab_layout(tx);
+            if prev.new_navigation.mode != crate::settings::new_navigation::NavMode::Registry
+                && self.settings.new_navigation.mode == crate::settings::new_navigation::NavMode::Registry
+            {
+                // Settings may be changed from another window (e.g. the popped-out Settings
+                // window); the main window still shows the sidebar and must expand it on entry.
+                self.open_sidebar(tx);
+            }
         }
     }
 }

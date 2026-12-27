@@ -329,8 +329,15 @@ impl App {
 
     /// Expands the sidebar when entering the custom registry layout.
     pub fn open_sidebar(&mut self, tx: &mut Tx) {
-        if !*self.sidebar_open {
+        if *self.sidebar_open {
+            return;
+        }
+        if self.shows_sidebar() {
             self.toggle_sidebar(tx);
+        } else if self.tab_layout().has_sidebar() {
+            // A narrow window has no visible sidebar; keep the sidebar target open so widening
+            // back to the standard layout shows the Registry list instead of a collapsed sidebar.
+            *self.sidebar_open = true;
         }
     }
 
