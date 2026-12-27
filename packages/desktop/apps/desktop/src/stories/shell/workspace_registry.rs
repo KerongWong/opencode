@@ -3,8 +3,8 @@
 //! write reaches real storage, and this is not real-host SQLite/localStorage persistence evidence.
 
 use opencode_feature_workspace_registry::{
-    HostPlatform, RegistryStatus, WorkspaceRegistry, directory_key, install, normalize_directory,
-    time,
+    HostPlatform, RegistryStatus, WorkspaceRegistry, default_title, directory_key, install,
+    normalize_directory, time,
 };
 use opencode_kit::servers::ServerScope;
 use rune::{El, col, text};
@@ -108,6 +108,12 @@ const KEYS: &[Trigger] = &[
             .map_or(0.0, WorkspaceRegistry::scroll_top);
         opencode_feature_workspace_registry::set_scroll_top(s, top + 5.0);
     }),
+    Trigger::key('c', "Damaged: whole-corrupt expanded", |s, _| {
+        install_damaged_expanded(s);
+    }),
+    Trigger::key('l', "Damaged: legacy missing expanded", |s, _| {
+        install_legacy_document(s);
+    }),
 ];
 
 fn active_scope(s: &App) -> ServerScope {
@@ -201,20 +207,69 @@ fn reset(s: &mut App) {
             "scrollTop": 40,
             "expanded": { (alpha_key): true },
         }),
-        5 => json!({
-            "version": "workspace-registry.v1",
-            "entries": [
-                { "directory": alpha, "title": "Alpha", "order": 0, "createdAt": 10 },
-                { "directory": duplicate_alpha, "title": "Duplicate key", "order": 1, "createdAt": 20 },
-                { "directory": "relative/path", "title": "Relative", "order": 2, "createdAt": 30 },
-                { "directory": "", "title": "Empty", "order": 3, "createdAt": 40 },
-                { "directory": "   ", "title": "Blank", "order": 4, "createdAt": 50 },
-                { "directory": unnormalized_delta, "title": "Normalized delta", "order": 5, "createdAt": 60 },
-            ],
-            "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
-        }),
+        5 => match platform {
+            HostPlatform::Win32 => json!({
+                "version": "workspace-registry.v1",
+                "entries": [
+                    { "directory": alpha, "title": "Alpha", "order": 0, "createdAt": 10 },
+                    { "directory": duplicate_alpha, "title": "Duplicate key", "order": 1, "createdAt": 20 },
+                    { "directory": "c:\\work\\", "title": "Win work", "order": 2, "createdAt": 30 },
+                    { "directory": "C:/", "title": "Drive root", "order": 3, "createdAt": 40 },
+                    { "directory": "\\\\server\\share", "title": "UNC share", "order": 4, "createdAt": 50 },
+                    { "directory": "relative/path", "title": "Relative", "order": 5, "createdAt": 60 },
+                    { "directory": "", "title": "Empty", "order": 6, "createdAt": 70 },
+                    { "directory": "   ", "title": "Blank", "order": 7, "createdAt": 80 },
+                    { "directory": unnormalized_delta, "title": "Normalized delta", "order": 8, "createdAt": 90 },
+                ],
+                "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
+            }),
+            HostPlatform::Darwin | HostPlatform::Linux => json!({
+                "version": "workspace-registry.v1",
+                "entries": [
+                    { "directory": alpha, "title": "Alpha", "order": 0, "createdAt": 10 },
+                    { "directory": duplicate_alpha, "title": "Duplicate key", "order": 1, "createdAt": 20 },
+                    { "directory": "/work/Alpha", "title": "Upper Alpha", "order": 2, "createdAt": 30 },
+                    { "directory": "/", "title": "Root", "order": 3, "createdAt": 40 },
+                    { "directory": "relative/path", "title": "Relative", "order": 4, "createdAt": 50 },
+                    { "directory": "", "title": "Empty", "order": 5, "createdAt": 60 },
+                    { "directory": "   ", "title": "Blank", "order": 6, "createdAt": 70 },
+                    { "directory": unnormalized_delta, "title": "Normalized delta", "order": 7, "createdAt": 80 },
+                ],
+                "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
+            }),
+        },
         _ => json!({ "version": "workspace-registry.v1", "entries": [], "scrollTop": 0 }),
     };
+    let scope = active_scope(s);
+    install(s, scope, &value);
+}
+
+fn install_damaged_expanded(s: &mut App) {
+    let alpha = normalized(s, "alpha");
+    let beta = normalized(s, "beta");
+    let value = json!({
+        "version": "workspace-registry.v1",
+        "entries": [
+            { "directory": alpha, "title": "Alpha", "order": 0, "createdAt": 10 },
+            { "directory": beta, "title": "Beta", "order": 1, "createdAt": 20 },
+        ],
+        "scrollTop": 32,
+        "expanded": ["whole-corrupt", "value"],
+    });
+    let scope = active_scope(s);
+    install(s, scope, &value);
+}
+
+fn install_legacy_document(s: &mut App) {
+    let alpha = normalized(s, "alpha");
+    let beta = normalized(s, "beta");
+    let value = json!({
+        "entries": [
+            { "directory": alpha, "title": "Legacy alpha", "order": 0, "createdAt": 10 },
+            { "directory": beta, "title": "Legacy beta", "order": 1, "createdAt": 20 },
+        ],
+        "scrollTop": 24,
+    });
     let scope = active_scope(s);
     install(s, scope, &value);
 }
@@ -274,6 +329,21 @@ fn view(s: &App, p: &Pal) -> El {
         opencode_feature_workspace_registry::storage_key(&ServerScope::local()),
         opencode_feature_workspace_registry::storage_key(&remote_scope),
     );
+    let win_work = normalize_directory("c:\\work\\", HostPlatform::Win32);
+    let win_root = normalize_directory("C:/", HostPlatform::Win32);
+    let unc = normalize_directory("\\\\server\\share", HostPlatform::Win32);
+    let win_nested = normalize_directory("d:\\work\\\\alpha\\", HostPlatform::Win32);
+    let posix_alpha = normalize_directory("/work//alpha/", HostPlatform::Linux);
+    let posix_root = normalize_directory("/", HostPlatform::Linux);
+    let path_boundaries = format!(
+        "Win32: c:\\work\\ → {win_work} (default title {})\nWin32: C:/ → {win_root} (default title {})\nWin32: \\\\server\\share → {unc} (default title {})\nWin32: d:\\work\\\\alpha\\ → {win_nested} (default title {})\nPOSIX: /work//alpha/ → {posix_alpha} (default title {}); /work/Alpha and /work/alpha stay distinct\nPOSIX: / → {posix_root} (default title {})\nRejected: relative/path, empty, whitespace-only; duplicate normalized key keeps the first valid record",
+        default_title(&win_work),
+        default_title(&win_root),
+        default_title(&unc),
+        default_title(&win_nested),
+        default_title(&posix_alpha),
+        default_title(&posix_root),
+    );
     col()
         .key("workspace-registry-story")
         .w(760.0)
@@ -294,16 +364,7 @@ fn view(s: &App, p: &Pal) -> El {
         .child(
             text(format!("Persisted value\n{last_changed}\n{document}")).color(p.muted),
         )
-        .child(
-            text(format!(
-                "Path boundaries\nWin32: {} → {}\nPOSIX: {} → {}",
-                "D:\\work\\alpha\\",
-                normalize_directory("D:\\work\\alpha\\", HostPlatform::Win32),
-                "/work//alpha/",
-                normalize_directory("/work//alpha/", HostPlatform::Linux),
-            ))
-            .color(p.faint),
-        )
+        .child(text(format!("Path boundaries\n{path_boundaries}")).color(p.faint))
         .child(
             text(format!("Relative time\nnow..30m..1h..1d = {ages}\nStatus priority\n{priorities}"))
                 .color(p.faint),
