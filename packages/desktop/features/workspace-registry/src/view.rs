@@ -143,7 +143,6 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
     let scroll_sink = Rc::clone(&s.registry().scroll_sink);
     let observed = Rc::clone(&scroll);
     let viewport = col()
-        .key("registry-scroll")
         .w_full()
         .grow(1.0)
         .shrink()
@@ -165,7 +164,14 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .child(scroller)
+        .child(
+            col()
+                .key("registry-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(scroller),
+        )
 }
 
 fn empty_state<H: WorkspaceRegistryHost + 'static>(_s: &H, p: &Pal) -> El {
