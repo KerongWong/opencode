@@ -81,6 +81,8 @@ fn ensure_scope_exists(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope
 pub(crate) fn bump_generation(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) {
     if let Some(scope_state) = host.registry_mut().scopes.get_mut(scope) {
         scope_state.generation = scope_state.generation.wrapping_add(1).max(1);
+        scope_state.spelling_checked.set(false);
+        scope_state.spelling_stamp.set(None);
     }
 }
 

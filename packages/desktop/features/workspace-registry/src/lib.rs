@@ -118,6 +118,7 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
                 if phase_tag == 1 && scope_state.phase.document() != Some(&doc) {
                     scope_state.generation = scope_state.generation.wrapping_add(1).max(1);
                     scope_state.spelling_checked.set(false);
+                    scope_state.spelling_stamp.set(None);
                 }
                 let saved = doc.scroll_top();
                 scope_state.phase = Phase::Ready(doc);
