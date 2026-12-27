@@ -7,6 +7,11 @@
 //! filesystem aliases may produce two separate rows; they are documented known limitations and are
 //! not silently merged (REG-02).
 
+/// Directory-normalization platform rules.
+///
+/// REG-02 identity is platform dependent, so the platform must describe the active server/host
+/// filesystem rather than the client build target. Hosts are expected to supply the active
+/// platform through `WorkspaceRegistryHost::host_platform`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum HostPlatform {
     Win32,
@@ -15,6 +20,14 @@ pub enum HostPlatform {
 }
 
 impl HostPlatform {
+    /// Compile-target fallback used by the desktop host adapter while no per-server platform
+    /// source is wired.
+    ///
+    /// Known Phase 1 limitation (open follow-up for later host wiring): a `wasm32` browser build
+    /// falls back to `Linux`, and a native client talking to a remote server on another OS uses
+    /// the client target. That can reject or misclassify remote directories until the host
+    /// provides the active server's platform (server-reported capability or explicit
+    /// configuration) instead of calling this function.
     pub fn current() -> Self {
         if cfg!(target_os = "windows") {
             Self::Win32
