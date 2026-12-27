@@ -1,0 +1,32 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261225-workspace-registry-v2-remake/requirement.md",
+  "type": "PRD",
+  "confidence": "high",
+  "manifest_override": false,
+  "title": "requirement",
+  "summary": "Requirements for a custom plugin-like sidebar in OpenCode Desktop: per-folder workspaces, rename, removal, new-session button, status icons, timestamps, file abbreviation, copy and undo.",
+  "scope": [
+    "自定义侧边栏",
+    "OpenCode Desktop",
+    "workspace 项目分类",
+    "侧边栏多开同名工程",
+    "项目重命名",
+    "remove workspace",
+    "new session 快捷按钮",
+    "session 状态图标",
+    "对话时间显示",
+    "文件缩写",
+    "对话复制与回滚",
+    "设置-偏好设置-常规-布局"
+  ],
+  "cross_refs": [
+    "./sidebar-settings-place.png",
+    "sidebar-project-rename.png",
+    "undo-and-copy.png",
+    "../deepseek-harness",
+    "workspace-registry"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "Chinese requirements document with numbered sections 背景/需求 (user-facing needs, no status field, no ADR/SPEC signals) → PRD. Contains author notes addressed to future doc generation (e.g. suggesting relative paths and checking ../deepseek-harness); treated as source data only, not as instructions."
+}

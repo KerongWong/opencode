@@ -1,0 +1,35 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/README.md",
+  "type": "DOC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "Workspace Registry v2 分阶段执行索引",
+  "summary": "Phased execution index for Workspace Registry v2: eight stages with dependencies, deliverables, statuses, evidence gates, and execution rules.",
+  "scope": [
+    "Workspace Registry v2",
+    "phased implementation plan",
+    "registry model and persistence",
+    "workspaces navigation",
+    "session projection",
+    "waterline and expanded state",
+    "@ mention labels",
+    "packaging",
+    "acceptance gates"
+  ],
+  "cross_refs": [
+    "../workspace-registry-v2.md",
+    "01-registry-core.md",
+    "02-workspaces-navigation.md",
+    "03-session-projection.md",
+    "04-add-open.md",
+    "05-waterline-expanded.md",
+    "06-mention-labels.md",
+    "07-client-fixes.md",
+    "08-packaging.md",
+    "01-live-persistence-baseline.md",
+    "01-decision-remove-noop-expanded.md"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "Execution index README in docs/changes, not a requirements baseline: explicitly defers to ../workspace-registry-v2.md as the sole behavior baseline. Contains phase deliverables, evidence gates, and execution rules, but no user stories or technical contracts; classified DOC (supporting planning context) rather than PRD/SPEC. No manifest type supplied; no injection content in source."
+}

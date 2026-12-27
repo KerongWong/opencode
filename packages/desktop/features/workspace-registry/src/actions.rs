@@ -167,7 +167,11 @@ fn set_expanded_in(
     key: &str,
     expanded: bool,
 ) -> bool {
-    apply_change(host, scope, |doc, _| doc.set_expanded(key, expanded))
+    let changed = apply_change(host, scope, |doc, _| doc.set_expanded(key, expanded));
+    if changed {
+        crate::sessions::expanded_changed(host, scope, key, expanded);
+    }
+    changed
 }
 
 fn reject_until_hydrated(host: &mut dyn WorkspaceRegistryHost) {
@@ -233,7 +237,7 @@ fn add_folder_in(
     directory: &str,
 ) -> bool {
     let now = host.now_ms();
-    apply_change(host, scope, |doc, platform| {
+    let changed = apply_change(host, scope, |doc, platform| {
         let result = doc.register(directory, platform, now);
         if !result.changed {
             return false;
@@ -245,7 +249,12 @@ fn add_folder_in(
             .unwrap_or_else(|| directory_key(directory, platform));
         doc.set_expanded(&key, true);
         true
-    })
+    });
+    if changed {
+        let key = directory_key(directory, host.host_platform());
+        crate::sessions::expanded_changed(host, scope, &key, true);
+    }
+    changed
 }
 
 fn is_current(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, generation: u64) -> bool {
@@ -255,42 +264,50 @@ fn is_current(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, generation:
 }
 
 pub(crate) fn sync_spelling(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope, server: &ServerKey) -> bool {
-    let Some(scope_state) = host.registry().scopes.get(scope) else {
-        return false;
-    };
-    if scope_state.spelling_checked.get() {
-        return false;
-    }
-    let Some(doc) = scope_state.phase.document() else {
-        return false;
-    };
-    if doc.entries().is_empty() {
-        scope_state.spelling_checked.set(true);
-        return false;
-    }
-    let stamp = host.session_stamp(server);
-    if scope_state.spelling_stamp.get() == Some(stamp) {
-        return false;
-    }
-    scope_state.spelling_stamp.set(Some(stamp));
-    let rows = host.session_rows(server);
-    if rows.is_empty() {
-        return false;
-    }
     let platform = host.host_platform();
-    let entry_dirs: Vec<String> = doc.entries().iter().map(|entry| entry.directory.clone()).collect();
-    let all_found = entry_dirs.iter().all(|directory| {
-        let key = directory_key(directory, platform);
-        rows.iter().any(|row| directory_key(&row.directory, platform) == key)
-    });
+    let (entry_dirs, row_dirs, all_found) = {
+        let Some(scope_state) = host.registry().scopes.get(scope) else {
+            return false;
+        };
+        if scope_state.spelling_checked.get() {
+            return false;
+        }
+        let Some(doc) = scope_state.phase.document() else {
+            return false;
+        };
+        if doc.entries().is_empty() {
+            scope_state.spelling_checked.set(true);
+            return false;
+        }
+        let row_dirs = host.registry().loaded_directories(scope);
+        if row_dirs.is_empty() {
+            return false;
+        }
+        let rows_gen = host.registry().session_rows_generation(scope);
+        let stamp = host
+            .session_stamp(server)
+            .wrapping_add(rows_gen.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        if scope_state.spelling_stamp.get() == Some(stamp) {
+            return false;
+        }
+        scope_state.spelling_stamp.set(Some(stamp));
+        let entry_dirs: Vec<String> = doc.entries().iter().map(|entry| entry.directory.clone()).collect();
+        let all_found = entry_dirs.iter().all(|directory| {
+            let key = directory_key(directory, platform);
+            row_dirs
+                .iter()
+                .any(|row_dir| directory_key(row_dir, platform) == key)
+        });
+        (entry_dirs, row_dirs, all_found)
+    };
     let changed = apply_change(host, scope, |doc, platform| {
         let mut changed = false;
         for directory in &entry_dirs {
             let key = directory_key(directory, platform);
-            if let Some(row) = rows
+            if let Some(row_dir) = row_dirs
                 .iter()
-                .find(|row| directory_key(&row.directory, platform) == key)
-                && doc.adopt_directory(directory, &row.directory, platform)
+                .find(|row_dir| directory_key(row_dir, platform) == key)
+                && doc.adopt_directory(directory, row_dir, platform)
             {
                 changed = true;
             }

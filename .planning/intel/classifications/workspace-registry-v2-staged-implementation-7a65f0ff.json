@@ -1,0 +1,35 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/designs/workspace-registry-v2-staged-implementation.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "Design: Workspace Registry v2 分阶段实现与导航契约",
+  "summary": "Staged implementation design and navigation contract for a default-off, local-directory Workspace Registry custom sidebar in OpenCode Desktop.",
+  "scope": [
+    "Workspace Registry",
+    "custom sidebar layout mode",
+    "opencode-feature-workspace-registry crate",
+    "NavSurface::Registry navigation contract",
+    "WorkspaceRegistryHost boundary",
+    "Open tabs strip (A-1 exception)",
+    "persistence and hydration state machine",
+    "per-server scope storage isolation",
+    "session projection",
+    "relative time and status mapping",
+    "settings third layout mode",
+    "implementation slices 0-4"
+  ],
+  "cross_refs": [
+    "docs/changes/20261225-workspace-registry-v2-remake/requirement-v2.md",
+    "requirement-v2.md",
+    "requirement.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/",
+    "theso-workspace-registry-v2-design-20261223-164118.md",
+    "../deepseek-harness",
+    "TODOS.md",
+    "packages/desktop/AGENTS.md"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "Path docs/designs/ and filename have no adr/prd/spec heuristic. Header block (not YAML frontmatter) carries Status: DRAFT, Supersedes, Requirement baseline, and the doc has Approaches Considered / Recommended Approach (ADR-like signals, but DRAFT status and multi-decision design doc, not a single Accepted ADR). Dominant content is technical specification: host trait contract (WorkspaceRegistryHost capability groups 1-6), storage key/document schemas, hydration state machine, navigation contract, data/error maps, and staged implementation plan -> SPEC. Not locked (not an Accepted ADR)."
+}

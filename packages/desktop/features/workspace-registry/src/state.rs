@@ -2,11 +2,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use opencode_kit::servers::{ServerKey, ServerScope};
+use opencode_kit::servers::ServerScope;
 use rune::{TextEdit, Tx};
 
-use crate::host::{RegistrySession, WorkspaceRegistryHost};
+use crate::host::WorkspaceRegistryHost;
 use crate::model::WorkspaceRegistry;
+use crate::sessions::SessionStore;
 
 pub(crate) enum Phase {
     Waiting,
@@ -52,16 +53,11 @@ pub(crate) struct ScrollState {
     pub(crate) restore_ignore: Cell<Option<f64>>,
 }
 
-pub(crate) struct SessionRowCache {
-    pub(crate) stamp: u64,
-    pub(crate) rows: Rc<[RegistrySession]>,
-}
-
 pub(crate) struct ScopeState {
     pub(crate) phase: Phase,
     pub(crate) generation: u64,
     pub(crate) scroll: Rc<ScrollState>,
-    pub(crate) session_cache: RefCell<Option<SessionRowCache>>,
+    pub(crate) sessions: RefCell<SessionStore>,
     pub(crate) spelling_checked: Cell<bool>,
     pub(crate) spelling_stamp: Cell<Option<u64>>,
 }
@@ -80,7 +76,7 @@ impl ScopeState {
                 restore_armed: Cell::new(false),
                 restore_ignore: Cell::new(None),
             }),
-            session_cache: RefCell::new(None),
+            sessions: RefCell::new(SessionStore::default()),
             spelling_checked: Cell::new(false),
             spelling_stamp: Cell::new(None),
         }
@@ -325,28 +321,6 @@ impl State {
 
     pub(crate) fn scope_generation(&self, scope: &ServerScope) -> Option<u64> {
         self.scopes.get(scope).map(|state| state.generation)
-    }
-
-    /// Updates the per-scope session cache only when the host stamp or active server changed.
-    pub(crate) fn cached_sessions(
-        &self,
-        host: &dyn WorkspaceRegistryHost,
-        scope: &ServerScope,
-        server: &ServerKey,
-    ) -> Rc<[RegistrySession]> {
-        let stamp = host.session_stamp(server);
-        let Some(scope_state) = self.scopes.get(scope) else {
-            return Rc::from(Vec::new());
-        };
-        let mut cache = scope_state.session_cache.borrow_mut();
-        if let Some(hit) = cache.as_ref()
-            && hit.stamp == stamp
-        {
-            return Rc::clone(&hit.rows);
-        }
-        let rows: Rc<[RegistrySession]> = Rc::from(host.session_rows(server));
-        *cache = Some(SessionRowCache { stamp, rows: Rc::clone(&rows) });
-        rows
     }
 
     /// Marks `scope` as the scope the sidebar is rendering now and arms one scroll restore when

@@ -1,0 +1,22 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/05-waterline-expanded.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 5：水位线与折叠持久化",
+  "summary": "Phase 5 behavior spec for inline session waterline rules and expanded-row persistence through the workspace Registry store.",
+  "scope": [
+    "会话水位",
+    "行折叠持久化",
+    "Registry store",
+    "workspace-registry.v1",
+    "workspace-sidebar-ui.v1",
+    "Show N more",
+    "expanded",
+    "aria/chevron"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "No frontmatter and no path/filename type signal (2-digit numbered filename, no adr/prd/spec segment). Content is a technical behavior contract (watermark rules, Registry persistence keys, hydration order, DOM-derived open state), so SPEC dominates; it also carries PRD-like 目标/范围/非目标/完成标准与验收 sections, resolved by SPEC > PRD precedence. References sibling phases (阶段 1～3、阶段 4) and 原文 3.5/3.7 sections without file paths, so cross_refs is empty. Status line reads '待开始' (not an ADR; locked=false)."
+}

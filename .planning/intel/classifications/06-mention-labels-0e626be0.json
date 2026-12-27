@@ -1,0 +1,21 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/06-mention-labels.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 6：`@` 引用短路径",
+  "summary": "Technical plan for shortening @ file-mention display labels in messages and composer while keeping full paths for identity, copy, wire, and undo.",
+  "scope": [
+    "mentionLabels(paths)",
+    "file mention short labels",
+    "composer file pill",
+    "message file segment",
+    "selection copy and undo",
+    "draft disambiguation",
+    "mentions / session-view / composer modules"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "Implementation-stage plan (目标/范围/非目标/完成标准与验收) with concrete behavioral contracts (pure function, dataset.path/title, undo order, wire unchanged, target modules) → SPEC. Contains acceptance criteria (PRD-like signal) but no user stories; dominant signal is implementation contract. Status is 待开始 (not a locked ADR). Refers to external original text section 3.6 and slice six without a file path — not recorded in cross_refs."
+}

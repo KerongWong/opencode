@@ -12,7 +12,10 @@ pub mod host;
 pub mod model;
 pub mod path;
 pub mod project;
+pub mod row_view;
+pub mod sessions;
 pub mod state;
+pub mod status;
 pub mod time;
 pub mod view;
 
@@ -27,7 +30,11 @@ pub use model::{DOCUMENT_VERSION, RegisterResult, WorkspaceEntry, WorkspaceRegis
 pub use path::{
     HostPlatform, default_title, directory_key, normalize_directory, registrable,
 };
+pub use sessions::{
+    SessionEvent, has_expanded_rows, has_visible_time_rows, session_event, session_reconnected,
+};
 pub use state::State;
+pub use status::RegistryStatusCandidates;
 
 use std::collections::HashSet;
 use std::rc::Rc;
@@ -132,7 +139,7 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
                     scope_state.scroll.restore_issued.set(false);
                 }
                 scope_state.scroll.restore_armed.set(false);
-                scope_state.session_cache.replace(None);
+                scope_state.sessions.borrow_mut().clear();
                 return true;
             }
             _ => return false,
@@ -329,6 +336,13 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bo
         state.scroll_sink.borrow_mut().take();
         changed = true;
     }
+    for scope_state in state.scopes.values_mut() {
+        let mut store = scope_state.sessions.borrow_mut();
+        if !store.is_empty() {
+            store.clear();
+            changed = true;
+        }
+    }
     changed
 }
 
@@ -367,6 +381,12 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> boo
         let previous = host.registry_mut().last_scope.replace(active_scope.clone());
         if let Some(previous) = previous.filter(|previous| previous != &active_scope) {
             bump_generation(host, &previous);
+            if let Some(scope_state) = host.registry_mut().scopes.get_mut(&previous) {
+                let mut store = scope_state.sessions.borrow_mut();
+                if !store.is_empty() {
+                    store.clear();
+                }
+            }
         }
         if !matches!(host.registry().drag, DragState::Idle) {
             host.registry_mut().drag = DragState::Idle;
@@ -395,10 +415,12 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> boo
         changed = true;
     }
     changed |= drain_picked(host, tx);
+    changed |= crate::sessions::flush_loads(host);
     drain_scroll(host);
     if matches!(host.registry().drag, DragState::Dropped { .. }) {
         let _ = drag_step(&mut host.registry_mut().drag, DragEvent::Flush);
     }
+    changed |= crate::row_view::restore_focus(host, tx);
     changed
 }
 
@@ -428,22 +450,15 @@ pub fn nav_order(host: &dyn WorkspaceRegistryHost) -> Vec<String> {
         return order;
     };
     let visible = doc.visible();
-    let directory_keys: HashSet<String> = visible
-        .iter()
-        .map(|entry| directory_key(&entry.directory, platform))
-        .collect();
-    let rows = host.registry().cached_sessions(host, &scope, &server);
-    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
         if !doc.expanded(&key) {
             continue;
         }
-        if let Some(sessions) = grouped.get(&key) {
-            for session in sessions {
-                if seen.insert(session.uid.clone()) {
-                    order.push(session.uid.clone());
-                }
+        let sessions = host.registry().sessions_for(&scope, &key);
+        for session in sessions.iter() {
+            if seen.insert(session.uid.clone()) {
+                order.push(session.uid.clone());
             }
         }
     }
@@ -451,7 +466,6 @@ pub fn nav_order(host: &dyn WorkspaceRegistryHost) -> Vec<String> {
 }
 
 pub fn unread_uids(host: &dyn WorkspaceRegistryHost) -> HashSet<String> {
-    let server = host.active_server();
     let scope = host.active_scope();
     let platform = host.host_platform();
     let mut unread = HashSet::new();
@@ -459,28 +473,21 @@ pub fn unread_uids(host: &dyn WorkspaceRegistryHost) -> HashSet<String> {
         return unread;
     };
     let visible = doc.visible();
-    let directory_keys: HashSet<String> = visible
-        .iter()
-        .map(|entry| directory_key(&entry.directory, platform))
-        .collect();
-    let rows = host.registry().cached_sessions(host, &scope, &server);
-    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
         if !doc.expanded(&key) {
             continue;
         }
-        if let Some(sessions) = grouped.get(&key) {
-            for session in sessions {
-                if matches!(
-                    session.status,
-                    RegistryStatus::Approval
-                        | RegistryStatus::Input
-                        | RegistryStatus::Unread
-                        | RegistryStatus::Failed
-                ) {
-                    unread.insert(session.uid.clone());
-                }
+        let sessions = host.registry().sessions_for(&scope, &key);
+        for session in sessions.iter() {
+            if matches!(
+                session.status.resolve(),
+                RegistryStatus::Approval
+                    | RegistryStatus::Input
+                    | RegistryStatus::Unread
+                    | RegistryStatus::Failed
+            ) {
+                unread.insert(session.uid.clone());
             }
         }
     }
@@ -504,20 +511,12 @@ pub fn reveal_uid(host: &dyn WorkspaceRegistryHost, uid: &str, tx: &mut Tx) -> b
         return false;
     };
     let visible = doc.visible();
-    let directory_keys: HashSet<String> = visible
-        .iter()
-        .map(|entry| directory_key(&entry.directory, platform))
-        .collect();
-    let rows = host.registry().cached_sessions(host, &scope, &server);
-    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
         if !doc.expanded(&key) {
             continue;
         }
-        let Some(sessions) = grouped.get(&key) else {
-            continue;
-        };
+        let sessions = host.registry().sessions_for(&scope, &key);
         if let Some(session) = sessions.iter().find(|session| session.uid == uid) {
             tx.scroll_into_view_in(
                 view::scroll_key(&scope),

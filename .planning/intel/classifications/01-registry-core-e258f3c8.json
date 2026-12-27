@@ -1,0 +1,28 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/01-registry-core.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 1：Registry 模型与持久化",
+  "summary": "Phase 1 technical spec for the workspace-registry.v1 data model, persistence document schema, normalization, ordering, removal masking, and decode tolerance.",
+  "scope": [
+    "workspace-registry.v1",
+    "registry data model",
+    "persistence document (entries, scrollTop, expanded)",
+    "directory normalization",
+    "default titles (POSIX/Windows/UNC roots)",
+    "order sequencing",
+    "removedAt masking",
+    "server scope storage keys",
+    "decode tolerance",
+    "evidence matrix"
+  ],
+  "cross_refs": [
+    "../workspace-registry-v2.md",
+    "01-live-persistence-baseline.md",
+    "01-decision-remove-noop-expanded.md"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "No frontmatter and no filename convention match (docs/changes plan doc, numbered 01-). Content is an implementation contract: data model fields, persistence document schema, normalization/ordering/removal rules, decode tolerance, and a verification evidence matrix -> SPEC. Competing PRD-ish signals (完成标准, 验收重点 acceptance criteria, 非目标) are behavioral acceptance checks for the model, not user-perspective requirements; no user stories. Ambiguity resolved in favor of SPEC (higher-precedence signal)."
+}

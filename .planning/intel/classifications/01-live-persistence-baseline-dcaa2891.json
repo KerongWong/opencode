@@ -1,0 +1,24 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/01-live-persistence-baseline.md",
+  "type": "DOC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 1 真实宿主持久化基线记录",
+  "summary": "真宿主持久化基线验收记录：验证环境、检查步骤与待人工填写的观察表，覆盖 REG-04 至 REG-07。",
+  "scope": [
+    "workspace-registry.v1",
+    "RUNE_DIRS_ROOT",
+    "SQLite state 表",
+    "localStorage",
+    "ServerScope 隔离",
+    "native 桌面宿主",
+    "Web 宿主",
+    "write-behind flush"
+  ],
+  "cross_refs": [
+    "../workspace-registry-v2.md"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "No ADR/PRD frontmatter or decision sections. Contains storage-schema details (SQLite state table, storage key format, localStorage keys) and acceptance/observation tables referencing REG-04..REG-07, but they are verification/runbook instructions for human acceptance evidence rather than implementation contracts or product requirements; dominant form is a baselined verification record / runbook → DOC. Ambiguity between DOC and SPEC/PRD resolved toward DOC."
+}

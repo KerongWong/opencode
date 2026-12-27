@@ -1,0 +1,36 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261225-workspace-registry-v2-remake/requirement-v2.md",
+  "type": "PRD",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "自定义侧边栏（Workspace Registry v2）需求规格",
+  "summary": "Requirements for a default-off custom workspace sidebar in OpenCode Desktop with local directory registry, @-mention short paths, status, and acceptance criteria.",
+  "scope": [
+    "自定义侧边栏",
+    "Workspace Registry v2",
+    "OpenCode Desktop (Rune)",
+    "workspace-registry feature crate",
+    "本地目录登记表",
+    "布局设置",
+    "会话行状态与相对时间",
+    "@ 引用短路径",
+    "会话复制与回滚",
+    "存储与 server scope 隔离"
+  ],
+  "cross_refs": [
+    "docs/changes/20261225-workspace-registry-v2-remake/requirement.md",
+    ".planning/",
+    "docs/subsystems/workspace.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/01-registry-core.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/01-decision-remove-noop-expanded.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/02-workspaces-navigation.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/04-add-open.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/05-waterline-expanded.md",
+    "docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/06-mention-labels.md"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "Content signals only (no frontmatter or filename convention). Title and structure are requirement spec + explicit in/out of scope + numbered functional requirements + acceptance criteria → PRD. Also contains detailed implementation constraints, data model, storage keys, and wire contract (SPEC-like); dominant signals remain requirements and acceptance criteria. No ADR status or Context/Decision/Consequences record."
+}

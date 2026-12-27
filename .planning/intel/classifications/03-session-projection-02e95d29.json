@@ -1,0 +1,22 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/03-session-projection.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 3：会话投影、事件与行状态",
+  "summary": "Phase 3 plan specifying Workspace Registry session projection: per-directory session lists, targeted event-driven row refresh, row status states and relative-time display.",
+  "scope": [
+    "Workspace Registry",
+    "session projection",
+    "session.list",
+    "session events",
+    "row refresh",
+    "row state priority",
+    "relative time",
+    "session preview"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "No frontmatter or filename type signal (numbered change-plan doc, not ADR-/PRD-/SPEC-). Ambiguity: contains acceptance criteria/non-goals (PRD signal) but is dominated by technical implementation contracts (session.list argument semantics, event matching and targeted refresh, merge-microtask refresh, fixed status priority, time-bucket boundaries, clock behavior) → SPEC by dominance and precedence rule (ADR > SPEC > PRD > DOC). Status reads '进行中' (in progress), not Accepted. Mentions phases 1 and 2 and '原文第 3.1 节' without file paths, so cross_refs left empty."
+}

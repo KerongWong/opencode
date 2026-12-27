@@ -1,0 +1,19 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/04-add-open.md",
+  "type": "PRD",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 4：添加目录后自动打开",
+  "summary": "Stage 4 change slice specifying non-blocking auto-open after adding a directory, with state machine, acceptance criteria, and non-goals.",
+  "scope": [
+    "workspace registry",
+    "add directory auto-open",
+    "transitionAddOpen state machine",
+    "sidebar",
+    "session opening"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "Document has PRD hallmarks (目标/范围/非目标, 完成标准与验收) plus SPEC-like implementation detail (named state machine transitionAddOpen, states, events, 10s timeout). PRD dominant because it specifies behavior and acceptance criteria rather than API/schema contracts. Status is 待开始 (not started); references 'workspace-sidebar-ui.v1' and '原文第 3.4 节' without document paths, so cross_refs left empty."
+}

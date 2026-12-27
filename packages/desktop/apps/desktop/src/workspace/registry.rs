@@ -10,8 +10,9 @@ use std::rc::Rc;
 
 use opencode_feature_workspace_registry::dialog::{remove_view, rename_view};
 use opencode_feature_workspace_registry::{
-    ContextMenuPick, HostPlatform, OpenTabInfo, OpenTabKind, RegistrySession, RegistryStatus,
-    REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, State as RegistryState, WorkspaceRegistryHost,
+    ContextMenuPick, HostPlatform, OpenTabInfo, OpenTabKind, RegistrySession,
+    RegistryStatusCandidates, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, State as RegistryState,
+    WorkspaceRegistryHost,
 };
 use opencode_kernel::{Feature, KernelBuilder, OverlayRegistration, Slot};
 use opencode_kit::servers::{ServerKey, ServerScope};
@@ -249,9 +250,9 @@ impl WorkspaceRegistryHost for App {
     }
 
     fn open_session(&mut self, server: &ServerKey, session_id: &str, tx: &mut Tx) {
-        // Phase 4 follow-up: delegate to official `ProjectsHost::open_session` once its
-        // `clear_home_search` handling is confirmed equivalent; for now keep the official
-        // `with_server` + `clear_home_search` + `open` flow.
+        // Confirmed parity with official `SessionMenuHost::open_session`: same `with_server` +
+        // `clear_home_search(false)` + `open` flow (tab open, preview upgrade, selected highlight
+        // and official read-clear), without duplicating or mutating official session state.
         crate::servers::runtime::with_server(self, server, |s| {
             s.clear_home_search(false, tx);
             s.open(session_id, tx);
@@ -323,23 +324,41 @@ impl WorkspaceRegistryHost for App {
         if active != server {
             return Vec::new();
         }
-        // Official read-only status projection (P2): collect_input derives every status from
-        // the same source/view_model rules as the official Sessions list and tabs.
-        // Accepted Phase 2 projection boundary: root (`parent_id.is_none()`), non-archived rows
-        // from the active server only. Moving this filtering rule into the feature is a Phase 4
-        // session-projection follow-up; the adapter adds no new business rules in Phase 2.
-        let input = crate::shell::navigation::cached_or_collect_input(self);
-        input
-            .sessions
+        // Read-only projection of the loaded official session snapshot of the active server,
+        // including children, archived sessions and sessions whose official project is closed
+        // (do not inherit `collect_server`'s closed-project suppression). The feature owns the
+        // UI-03 filtering; status candidates come from official App-layer sources only.
+        let sessions = Tracked::untracked(&self.sessions);
+        let recent = Tracked::untracked(&self.recent_page);
+        let marks = self.marks_snapshot();
+        sessions
             .iter()
-            .filter(|row| row.server == *server && row.parent_id.is_none() && !row.archived)
-            .map(|row| RegistrySession {
-                id: row.id.to_string(),
-                uid: row.uid.to_string(),
-                directory: row.directory.to_string(),
-                title: row.title.to_string(),
-                activity: row.activity,
-                status: registry_status(row.status),
+            .map(|info| {
+                let root = self.root_of(info.id.as_str());
+                let (permission, form) = marks.family_requests(root);
+                let muted = crate::session_menu::preferences::muted(server, info.id.as_str());
+                let manual_unread =
+                    crate::session_menu::unread::manual(self, server, info.id.as_str());
+                let approval = permission.is_some();
+                let input = form.is_some();
+                let working = marks.family_busy(root)
+                    || marks.working_job(root).is_some()
+                    || self.run_expected(root);
+                let failed = !muted && info.outcome_str() == Some("failed");
+                let unread = !muted && (info.unread() || manual_unread);
+                RegistrySession {
+                    id: info.id.to_string(),
+                    uid: crate::tabs::session_uid(server, info.id.as_str()),
+                    server: server.clone(),
+                    parent_id: info.parent.as_deref().map(str::to_owned),
+                    archived: info.is_archived(),
+                    directory: info.directory.to_string(),
+                    title: info.title.to_string(),
+                    activity: recent.time(info),
+                    status: RegistryStatusCandidates::new(
+                        failed, approval, input, working, unread,
+                    ),
+                }
             })
             .collect()
     }
@@ -409,18 +428,6 @@ fn open_tab_info(
         active: active_uid == Some(uid.as_str()),
         tab_id: uid,
     })
-}
-
-fn registry_status(status: crate::shell::navigation::view_model::Status) -> RegistryStatus {
-    use crate::shell::navigation::view_model::Status;
-    match status {
-        Status::Failed => RegistryStatus::Failed,
-        Status::Approval => RegistryStatus::Approval,
-        Status::Question => RegistryStatus::Input,
-        Status::Working => RegistryStatus::Working,
-        Status::Unread => RegistryStatus::Unread,
-        Status::Idle => RegistryStatus::Idle,
-    }
 }
 
 pub(crate) struct RegistryFeature;

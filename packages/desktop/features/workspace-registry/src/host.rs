@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::path::HostPlatform;
 use crate::state::State;
+use crate::status::RegistryStatusCandidates;
 
 pub const STORAGE_NAMESPACE: &str = "opencode.global.dat";
 
@@ -58,18 +59,23 @@ impl RegistryStatus {
     }
 }
 
-/// One root session in the host's read-only projection. `activity` is the single official
-/// activity timestamp used for ordering and relative time; ties break on `id`.
+/// One session in the host's read-only projection. `activity` is the single official activity
+/// timestamp used for ordering and relative time; ties break on `id`. The feature owns the UI-03
+/// filter (`server`, `parent_id`, `archived`, exact normalized directory) and resolves status
+/// priority from the read-only candidates.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegistrySession {
     pub id: String,
     /// Official navigation UID for this `(server, id)` (`Tab::uid` / `tabs::session_uid`),
     /// projected by the host so the feature never duplicates official UID derivation.
     pub uid: String,
+    pub server: ServerKey,
+    pub parent_id: Option<String>,
+    pub archived: bool,
     pub directory: String,
     pub title: String,
     pub activity: i64,
-    pub status: RegistryStatus,
+    pub status: RegistryStatusCandidates,
 }
 
 pub type ContextMenuPick =
@@ -105,9 +111,10 @@ pub trait WorkspaceRegistryHost: AppEnv + AppFeedback + AppOverlays + 'static {
     /// Stamp of every host input that can change the session projection (sessions, status marks,
     /// unread/preferences generations, active server). The feature caches rows until it moves.
     fn session_stamp(&self, server: &ServerKey) -> u64;
-    /// Root, non-archived sessions of `server` in the host's read-only loaded projection. The
-    /// feature filters by exact normalized directory, sorts by `activity` desc then `id`, and
-    /// caps each directory at 50 rows.
+    /// All loaded rows of `server` in the host's read-only projection, including children,
+    /// archived sessions and sessions whose official project is closed. The feature owns the
+    /// UI-03 filter (root, non-archived, active server, exact normalized directory), sorts by
+    /// `activity` desc then `id`, and caps each directory at 50 rows.
     fn session_rows(&self, server: &ServerKey) -> Vec<RegistrySession>;
 
     fn open_context_menu(

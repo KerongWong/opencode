@@ -1,0 +1,22 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/08-packaging.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 8：独立渠道与打包",
+  "summary": "Phase 8 plan for building the fork as separate channel-packaged Rune desktop apps with isolated identity, ports, and databases.",
+  "scope": [
+    "channel packaging",
+    "Rune desktop app packaging",
+    "projects channel",
+    "test channel",
+    "CLI channel derivation",
+    "Windows installer",
+    "update configuration",
+    "Registry rename"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "Mixed signals: PRD-like structure (goals/scope/non-goals/acceptance criteria, task status 待开始) but content is technical implementation constraints (channel IDs, build-time CLI derivation, ports/databases, installer/protocol identity, update config). Per precedence rule SPEC > PRD, classified SPEC with medium confidence."
+}

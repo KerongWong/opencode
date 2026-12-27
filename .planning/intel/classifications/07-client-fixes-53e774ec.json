@@ -1,0 +1,21 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/07-client-fixes.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 7：独立客户端修复",
+  "summary": "Phase 7 migration slice: add canonical-to-requested alias registry in client location resources plus independent client fixes.",
+  "scope": [
+    "packages/client",
+    "alias registry",
+    "agent resource",
+    "vcs resource",
+    "solid-data regression tests",
+    ".gitignore",
+    "script/check-greys.ts"
+  ],
+  "cross_refs": [],
+  "locked": false,
+  "precedence": null,
+  "notes": "No filename/frontmatter type signal (path docs/changes/..., status '待开始'). Structure uses 目标/范围/非目标/完成标准与验收 (goals, scope, non-goals, acceptance criteria) which resembles PRD, but content is technical implementation constraints for a migration slice (packages/client alias registry, tests, .gitignore, check-greys.ts) with no user-facing requirements; classified as SPEC by precedence. Mentions '原文第 3.9 节' but no linked doc path, so cross_refs left empty."
+}

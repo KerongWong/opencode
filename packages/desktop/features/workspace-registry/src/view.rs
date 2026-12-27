@@ -2,22 +2,19 @@
 //! reorder. The sidebar chrome and top actions stay official; this module only replaces the list
 //! area below them.
 
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use opencode_i18n::t;
 use opencode_kit::servers::{ServerKey, ServerScope};
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Pal, kit};
-use opencode_ui::style::{activity_ring_sized, activity_ring_static, single_line_title};
+use opencode_ui::style::single_line_title;
 use opencode_ui::widgets::button;
 use rune::{Drag, El, Key, KeyEvent, Mods, Phase, PointerPress, ScrollPos, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::ButtonVariant;
 use rune_theme_opencode::icons as ic;
 
-use crate::host::{
-    OpenTabInfo, OpenTabKind, RegistrySession, RegistryStatus, WorkspaceRegistryHost,
-};
+use crate::host::{OpenTabInfo, OpenTabKind, WorkspaceRegistryHost};
 use crate::{add_folder, open_draft_for, open_workspace_menu, reorder_for, set_expanded_for};
 use crate::model::WorkspaceRegistry;
 use crate::path::{default_title, directory_key};
@@ -25,7 +22,7 @@ use crate::state::{DragEffect, DragEvent, DragState, ScrollState, drag_step};
 
 const ROW_GAP: f32 = 3.0;
 const ROW_H: f32 = 28.0;
-const UI_SMALL: TextStyle = TextStyle::new(11.0, 440.0).lh(16.0);
+pub(crate) const UI_SMALL: TextStyle = TextStyle::new(11.0, 440.0).lh(16.0);
 
 pub fn scroll_key(scope: &ServerScope) -> String {
     let mut key = String::with_capacity("workspace-registry-scroll:".len() + scope.as_str().len());
@@ -46,6 +43,10 @@ pub(crate) fn workspace_header_key(directory_key: &str) -> String {
     row_elem_key(&format!("workspace:{directory_key}"))
 }
 
+pub(crate) fn session_elem_key(directory_key: &str, session_id: &str) -> String {
+    format!("registry-row-session:{directory_key}:{session_id}")
+}
+
 pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
     let scope = s.active_scope();
     let server = s.active_server();
@@ -63,13 +64,7 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
         .into_iter()
         .filter(|tab| tab.server == server)
         .collect();
-    let directory_keys: HashSet<String> = visible
-        .iter()
-        .map(|entry| directory_key(&entry.directory, platform))
-        .collect();
-    let rows = s.registry().cached_sessions(s, &scope, &server);
-    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
-    let now = s.now_minute_ms();
+    let mut now: Option<i64> = None;
 
     let mut content = col().key("registry-list-content").w_full().gap(ROW_GAP).pb(10.0);
     if !tabs.is_empty() {
@@ -88,9 +83,11 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
                     && !tab.directory.is_empty()
                     && directory_key(&tab.directory, platform) == key
             }) || s.active_session_id().is_some_and(|id| {
-                grouped
-                    .get(&key)
-                    .is_some_and(|sessions| sessions.iter().any(|session| session.id == id))
+                s.registry().session_dir_key(&scope, id).as_deref() == Some(key.as_str())
+                    || s.registry()
+                        .sessions_for(&scope, &key)
+                        .iter()
+                        .any(|session| session.id == id)
             });
             let offset = drag.offset(&key);
             let lifted = drag.lifted(&key);
@@ -117,15 +114,23 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
             }
             content = content.child(header);
             if expanded {
-                content = content.child(session_rows::<H>(
+                let row_now = match now {
+                    Some(value) => value,
+                    None => {
+                        let value = s.now_minute_ms();
+                        now = Some(value);
+                        value
+                    }
+                };
+                let sessions = s.registry().sessions_for(&scope, &key);
+                content = content.child(crate::row_view::session_rows::<H>(
                     s,
                     p,
-                    &scope,
                     &server,
                     &key,
-                    grouped.get(&key).map(Vec::as_slice).unwrap_or(&[]),
+                    &sessions,
                     &tabs,
-                    now,
+                    row_now,
                 ));
             }
         }
@@ -499,146 +504,6 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
         )
 }
 
-#[allow(clippy::too_many_arguments)]
-fn session_rows<H: WorkspaceRegistryHost + 'static>(
-    s: &H,
-    p: &Pal,
-    _scope: &ServerScope,
-    server: &ServerKey,
-    dir_key: &str,
-    sessions: &[RegistrySession],
-    tabs: &[OpenTabInfo],
-    now: i64,
-) -> El {
-    if sessions.is_empty() {
-        return row()
-            .key(format!("registry-empty-{dir_key}"))
-            .w_full()
-            .h(24.0)
-            .pl(30.0)
-            .pr(8.0)
-            .center_y()
-            .child(
-                text(t!("rune.registry.noSessions"))
-                    .font(UI_SMALL)
-                    .color(p.faint)
-                    .dir(rune::Direction::Auto),
-            );
-    }
-    let mut list = col().key(format!("registry-sessions-{dir_key}")).w_full().gap(ROW_GAP);
-    for session in sessions {
-        let row_key = format!("session:{dir_key}:{}", session.id);
-        let elem_key = row_elem_key(&row_key);
-        let uid = session.uid.clone();
-        let selected = tabs.iter().any(|tab| tab.active && tab.kind == OpenTabKind::Session && tab.tab_id == uid)
-            || s.active_session_id() == Some(session.id.as_str());
-        let open_server = server.clone();
-        let open_id = session.id.clone();
-        let focus_key = row_key.clone();
-        let title = single_line_title(&session.title, t!("rune.session.untitled")).into_owned();
-        let mark = status_mark(s, p, session.status);
-        let age = crate::time::label(now, session.activity);
-        let status_label = status_label(session.status);
-        let row_label = match status_label {
-            Some(status) => t!(
-                "rune.registry.sessionStatus",
-                title = title.clone(),
-                status = status
-            ),
-            None => title.clone(),
-        };
-        let row_el = row()
-            .key(elem_key)
-            .role("button")
-            .label(row_label)
-            .focusable(true)
-            .press_on_return()
-            .w_full()
-            .h(ROW_H)
-            .pl(30.0)
-            .pr(8.0)
-            .gap(6.0)
-            .center_y()
-            .radius(6.0)
-            .focus_inset(p)
-            .hover_group_focus()
-            .fill(if selected { p.pressed } else { rune::Color::TRANSPARENT })
-            .hover(if selected { p.pressed } else { p.hover })
-            .press(p.pressed)
-            .on_press(move |s: &mut H, tx: &mut Tx| {
-                if take_drag_press(s, &focus_key) {
-                    return;
-                }
-                s.open_session(&open_server, &open_id, tx);
-            })
-            .on_key(move |s: &mut H, ev: &KeyEvent, tx: &mut Tx| {
-                on_row_key(s, ev, tx, &row_key)
-            })
-            .child(
-                el()
-                    .key(format!("registry-status-{}", session.id))
-                    .size(16.0, 16.0)
-                    .center()
-                    .a11y_hidden()
-                    .children(mark),
-            )
-            .child(
-                text(title)
-                    .font(opencode_ui::style::UI)
-                    .color(if selected { p.text } else { p.muted })
-                    .group_color(p.text)
-                    .grow(1.0)
-                    .shrink()
-                    .min_w(0.0)
-                    .dir(rune::Direction::Auto)
-                    .truncate_fade(),
-            )
-            .child(
-                text(age)
-                    .key(format!("registry-age-{}", session.id))
-                    .font(UI_SMALL.features("\"tnum\""))
-                    .color(if selected { p.muted } else { p.faint })
-                    .shrink(),
-            );
-        list = list.child(row_el);
-    }
-    list
-}
-
-fn status_label(status: RegistryStatus) -> Option<String> {
-    match status {
-        RegistryStatus::Idle => None,
-        RegistryStatus::Failed => Some(t!("rune.registry.status.failed").to_owned()),
-        RegistryStatus::Approval => Some(t!("rune.registry.status.approval").to_owned()),
-        RegistryStatus::Input => Some(t!("rune.registry.status.input").to_owned()),
-        RegistryStatus::Working => Some(t!("rune.registry.status.working").to_owned()),
-        RegistryStatus::Unread => Some(t!("rune.registry.status.unread").to_owned()),
-    }
-}
-
-fn status_mark<H: WorkspaceRegistryHost>(s: &H, p: &Pal, status: RegistryStatus) -> Option<El> {
-    match status {
-        RegistryStatus::Idle => None,
-        RegistryStatus::Failed => Some(icon(&ic::CIRCLE_X, 14.0).color(p.danger).a11y_hidden()),
-        RegistryStatus::Approval => Some(
-            icon(&ic::CIRCLE_EXCLAMATION, 14.0)
-                .color(p.warning)
-                .a11y_hidden(),
-        ),
-        RegistryStatus::Input => Some(icon(&ic::HELP, 14.0).color(p.warning).a11y_hidden()),
-        RegistryStatus::Working => Some(if s.reduced_motion() {
-            activity_ring_static(p, 14.0)
-        } else {
-            activity_ring_sized(p, 14.0)
-        }),
-        RegistryStatus::Unread => Some(
-            icon(&ic::CHECK_SMALL, 14.0)
-                .color(p.success)
-                .a11y_hidden(),
-        ),
-    }
-}
-
 fn focus_order<H: WorkspaceRegistryHost>(s: &H) -> Vec<String> {
     let scope = s.active_scope();
     let server = s.active_server();
@@ -655,28 +520,21 @@ fn focus_order<H: WorkspaceRegistryHost>(s: &H) -> Vec<String> {
         return out;
     };
     let visible = doc.visible();
-    let directory_keys: HashSet<String> = visible
-        .iter()
-        .map(|entry| directory_key(&entry.directory, platform))
-        .collect();
-    let rows = s.registry().cached_sessions(s, &scope, &server);
-    let grouped = crate::project::group_for_directories(&rows, &directory_keys, platform);
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
         out.push(format!("workspace:{key}"));
         if !doc.expanded(&key) {
             continue;
         }
-        if let Some(sessions) = grouped.get(&key) {
-            for session in sessions {
-                out.push(format!("session:{key}:{}", session.id));
-            }
+        let sessions = s.registry().sessions_for(&scope, &key);
+        for session in sessions.iter() {
+            out.push(format!("session:{key}:{}", session.id));
         }
     }
     out
 }
 
-fn on_row_key<H: WorkspaceRegistryHost>(s: &mut H, ev: &KeyEvent, tx: &mut Tx, current: &str) -> bool {
+pub(crate) fn on_row_key<H: WorkspaceRegistryHost>(s: &mut H, ev: &KeyEvent, tx: &mut Tx, current: &str) -> bool {
     if ev.mods != Mods::NONE {
         return false;
     }
@@ -771,7 +629,7 @@ fn display_fallback(directory: &str) -> String {
     }
 }
 
-fn take_drag_press<H: WorkspaceRegistryHost>(s: &mut H, key: &str) -> bool {
+pub(crate) fn take_drag_press<H: WorkspaceRegistryHost>(s: &mut H, key: &str) -> bool {
     if !matches!(s.registry().drag, DragState::Dropped { .. }) {
         return false;
     }

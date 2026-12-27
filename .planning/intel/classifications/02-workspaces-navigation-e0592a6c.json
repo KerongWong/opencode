@@ -1,0 +1,28 @@
+{
+  "source_path": "D:/01-project/02-opensource/opencode/docs/changes/20261223-workspace-registry-v2-remake/workspace-registry-v2/02-workspaces-navigation.md",
+  "type": "SPEC",
+  "confidence": "medium",
+  "manifest_override": false,
+  "title": "阶段 2：Workspaces 导航与侧栏",
+  "summary": "Phase 2 implementation spec for the Workspaces/Registry navigation mode and sidebar, covering scope, non-goals, acceptance criteria, verification, and live gates.",
+  "scope": [
+    "Workspaces navigation",
+    "Registry navigation mode",
+    "navigation.mode",
+    "sidebar",
+    "workspace registry",
+    "row rename and removal",
+    "drag reorder",
+    "scroll position persistence",
+    "directory availability",
+    "server scope isolation"
+  ],
+  "cross_refs": [
+    "../workspace-registry-v2.md",
+    "01-decision-remove-noop-expanded.md",
+    "01-live-persistence-baseline.md"
+  ],
+  "locked": false,
+  "precedence": null,
+  "notes": "Ambiguity resolved: document has PRD-like goals/non-goals and acceptance criteria, but the dominant content is technical implementation contracts (navigation.mode enum, registry storage keys, removedAt/expanded handling, file.list probing, scrollTop behavior) → SPEC over PRD. No ADR status/decision-consequence structure. Not an ADR."
+}
