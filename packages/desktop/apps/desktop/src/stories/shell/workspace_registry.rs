@@ -4,7 +4,7 @@
 
 use opencode_feature_workspace_registry::{
     HostPlatform, RegistryStatus, WorkspaceRegistry, default_title, directory_key, install,
-    normalize_directory, time,
+    normalize_directory, registrable, time,
 };
 use opencode_kit::servers::ServerScope;
 use rune::{El, col, text};
@@ -271,6 +271,8 @@ fn reset(s: &mut App) {
                     { "directory": "", "title": "Empty", "order": 6, "createdAt": 70 },
                     { "directory": "   ", "title": "Blank", "order": 7, "createdAt": 80 },
                     { "directory": unnormalized_delta, "title": "Normalized delta", "order": 8, "createdAt": 90 },
+                    { "directory": " C:\\work", "title": "Leading space", "order": 9, "createdAt": 100 },
+                    { "directory": "c:\\work \\", "title": "Trailing space", "order": 10, "createdAt": 110 },
                 ],
                 "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
             }),
@@ -285,6 +287,8 @@ fn reset(s: &mut App) {
                     { "directory": "", "title": "Empty", "order": 5, "createdAt": 60 },
                     { "directory": "   ", "title": "Blank", "order": 6, "createdAt": 70 },
                     { "directory": unnormalized_delta, "title": "Normalized delta", "order": 7, "createdAt": 80 },
+                    { "directory": "/work/alpha ", "title": "Trailing space", "order": 8, "createdAt": 90 },
+                    { "directory": " /work/alpha", "title": "Leading space", "order": 9, "createdAt": 100 },
                 ],
                 "expanded": { (alpha_key): true, (directory_key("relative/path", platform)): true },
             }),
@@ -385,13 +389,21 @@ fn view(s: &App, p: &Pal) -> El {
     let win_nested = normalize_directory("d:\\work\\\\alpha\\", HostPlatform::Win32);
     let posix_alpha = normalize_directory("/work//alpha/", HostPlatform::Linux);
     let posix_root = normalize_directory("/", HostPlatform::Linux);
+    let win_trailing = normalize_directory("c:\\work \\", HostPlatform::Win32);
+    let posix_trailing = normalize_directory("/work/alpha ", HostPlatform::Linux);
+    let posix_trailing_distinct = directory_key("/work/alpha ", HostPlatform::Linux)
+        != directory_key("/work/alpha", HostPlatform::Linux);
+    let leading_space_rejected = !registrable(" /work/alpha", HostPlatform::Linux)
+        && !registrable(" C:\\work", HostPlatform::Win32);
     let path_boundaries = format!(
-        "Win32: c:\\work\\ → {win_work} (default title {})\nWin32: C:/ → {win_root} (default title {})\nWin32: \\\\server\\share → {unc} (default title {})\nWin32: d:\\work\\\\alpha\\ → {win_nested} (default title {})\nPOSIX: /work//alpha/ → {posix_alpha} (default title {}); /work/Alpha and /work/alpha stay distinct\nPOSIX: / → {posix_root} (default title {})\nRejected: relative/path, empty, whitespace-only; duplicate normalized key keeps the first valid record",
+        "Win32: c:\\work\\ → {win_work} (default title {})\nWin32: C:/ → {win_root} (default title {})\nWin32: \\\\server\\share → {unc} (default title {})\nWin32: d:\\work\\\\alpha\\ → {win_nested} (default title {})\nWin32: c:\\work \\ → {win_trailing} (default title [{}] keeps trailing space)\nPOSIX: /work//alpha/ → {posix_alpha} (default title {}); /work/Alpha and /work/alpha stay distinct\nPOSIX: /work/alpha  → {posix_trailing} (default title [{}]); distinct key from /work/alpha: {posix_trailing_distinct}\nPOSIX: / → {posix_root} (default title {})\nLeading-space paths rejected (not absolute): {leading_space_rejected}\nRejected: relative/path, empty, whitespace-only; duplicate normalized key keeps the first valid record",
         default_title(&win_work),
         default_title(&win_root),
         default_title(&unc),
         default_title(&win_nested),
+        default_title(&win_trailing),
         default_title(&posix_alpha),
+        default_title(&posix_trailing),
         default_title(&posix_root),
     );
     col()

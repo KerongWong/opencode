@@ -27,15 +27,16 @@ impl HostPlatform {
 }
 
 /// Normalizes a directory spelling for display and persistence. Invalid input never invents a
-/// root: an empty or whitespace-only string normalizes to the empty string.
+/// root: an empty or whitespace-only string normalizes to the empty string. `trim` is used only
+/// for that emptiness check; whitespace inside a non-empty path is significant (POSIX permits
+/// leading/trailing spaces in directory names) and must never be stripped from the identity.
 pub fn normalize_directory(raw: &str, platform: HostPlatform) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains('\0') {
+    if raw.trim().is_empty() || raw.contains('\0') {
         return String::new();
     }
     match platform {
-        HostPlatform::Win32 => normalize_win32(trimmed),
-        HostPlatform::Darwin | HostPlatform::Linux => normalize_posix(trimmed),
+        HostPlatform::Win32 => normalize_win32(raw),
+        HostPlatform::Darwin | HostPlatform::Linux => normalize_posix(raw),
     }
 }
 
@@ -48,13 +49,12 @@ pub fn directory_key(raw: &str, platform: HostPlatform) -> String {
 /// Whether `raw` names an absolute directory the registry may store. Relative paths, empty or
 /// whitespace-only strings, and malformed roots are silently rejected by callers.
 pub fn registrable(raw: &str, platform: HostPlatform) -> bool {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.contains('\0') {
+    if raw.trim().is_empty() || raw.contains('\0') {
         return false;
     }
     match platform {
         HostPlatform::Win32 => {
-            let folded: Vec<char> = trimmed.chars().map(|c| if c == '\\' { '/' } else { c }).collect();
+            let folded: Vec<char> = raw.chars().map(|c| if c == '\\' { '/' } else { c }).collect();
             let bytes = folded.iter().collect::<String>().into_bytes();
             let drive_absolute = bytes.len() >= 2
                 && bytes[0].is_ascii_alphabetic()
@@ -70,40 +70,40 @@ pub fn registrable(raw: &str, platform: HostPlatform) -> bool {
             let mut parts = rest.split('/').filter(|part| !part.is_empty());
             parts.next().is_some() && parts.next().is_some()
         }
-        HostPlatform::Darwin | HostPlatform::Linux => trimmed.starts_with('/'),
+        HostPlatform::Darwin | HostPlatform::Linux => raw.starts_with('/'),
     }
 }
 
 /// Stable non-empty default title for a normalized directory: its last segment, a Windows drive
 /// root (`C:`), a POSIX root (`/`), or a UNC share's last segment.
 pub fn default_title(directory: &str) -> String {
-    let text = directory.trim();
-    if text.is_empty() {
+    if directory.trim().is_empty() {
         return String::new();
     }
-    if text.starts_with("//") {
-        return text
+    if directory.starts_with("//") {
+        return directory
             .trim_start_matches('/')
             .split('/')
             .rfind(|part| !part.is_empty())
             .map_or_else(|| "/".to_owned(), str::to_owned);
     }
-    let bytes = text.as_bytes();
+    let bytes = directory.as_bytes();
     if bytes.len() >= 2
         && bytes[0].is_ascii_alphabetic()
         && bytes[1] == b':'
         && (bytes.len() == 2 || (bytes.len() == 3 && bytes[2] == b'/'))
     {
-        return text[..2].to_owned();
+        return directory[..2].to_owned();
     }
-    if text == "/" {
+    if directory == "/" {
         return "/".to_owned();
     }
-    text.trim_end_matches('/')
+    directory
+        .trim_end_matches('/')
         .rsplit('/')
         .next()
         .filter(|part| !part.is_empty())
-        .unwrap_or(text)
+        .unwrap_or(directory)
         .to_owned()
 }
 
