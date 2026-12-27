@@ -9,7 +9,7 @@ use opencode_i18n::t;
 use opencode_kit::servers::{ServerKey, ServerScope};
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Pal, kit};
-use opencode_ui::style::{activity_ring_sized, activity_ring_static};
+use opencode_ui::style::{activity_ring_sized, activity_ring_static, single_line_title};
 use opencode_ui::widgets::button;
 use rune::{Drag, El, Key, KeyEvent, Mods, Phase, PointerPress, ScrollPos, TextStyle, Tx, col, el, icon, row, text};
 use rune_kit::ButtonVariant;
@@ -79,11 +79,6 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
         for (index, entry) in visible.iter().enumerate() {
             let key = directory_key(&entry.directory, platform);
             let expanded = doc.expanded(&key);
-            let title = if entry.title.trim().is_empty() {
-                default_title(&entry.directory)
-            } else {
-                entry.title.clone()
-            };
             let has_active = tabs.iter().any(|tab| {
                 tab.active
                     && !tab.directory.is_empty()
@@ -104,7 +99,7 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
                 &server,
                 &key,
                 &entry.directory,
-                &title,
+                &entry.title,
                 expanded,
                 has_active,
                 index,
@@ -259,14 +254,11 @@ fn open_tabs_strip<H: WorkspaceRegistryHost + 'static>(
     for tab in tabs {
         let row_key = format!("open-tab:{}", tab.tab_id);
         let elem_key = row_elem_key(&row_key);
-        let title = if tab.title.trim().is_empty() {
-            match tab.kind {
-                OpenTabKind::Draft => t!("command.session.new").to_owned(),
-                OpenTabKind::Session => t!("rune.session.untitled").to_owned(),
-            }
-        } else {
-            tab.title.clone()
+        let fallback = match tab.kind {
+            OpenTabKind::Draft => t!("command.session.new"),
+            OpenTabKind::Session => t!("rune.session.untitled"),
         };
+        let title = single_line_title(&tab.title, fallback).into_owned();
         let tab_id = tab.tab_id.clone();
         let tab_id_key = tab_id.clone();
         let focus_key = row_key.clone();
@@ -345,7 +337,9 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
     let ctx_scope = scope.clone();
     let ctx_generation = generation;
     let ctx_directory = directory.to_owned();
-    let ctx_title = title.to_owned();
+    let fallback_title = default_title(directory);
+    let title_text = single_line_title(title, &fallback_title).into_owned();
+    let ctx_title = title_text.clone();
     let drag_key = key.to_owned();
     let drag_scope = scope.clone();
     let drag_generation = generation;
@@ -357,14 +351,9 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
     let menu_scope = scope.clone();
     let menu_generation = generation;
     let menu_directory = directory.to_owned();
-    let menu_title = title.to_owned();
+    let menu_title = title_text.clone();
     let menu_anchor = menu_elem_key.clone();
     let row_is_active = active || expanded;
-    let title_text = if title.trim().is_empty() {
-        default_title(directory)
-    } else {
-        title.to_owned()
-    };
     let title_for_label = title_text.clone();
     row()
         .key(elem_key)
@@ -520,11 +509,7 @@ fn session_rows<H: WorkspaceRegistryHost + 'static>(
         let open_server = server.clone();
         let open_id = session.id.clone();
         let focus_key = row_key.clone();
-        let title = if session.title.trim().is_empty() {
-            t!("rune.session.untitled").to_owned()
-        } else {
-            session.title.clone()
-        };
+        let title = single_line_title(&session.title, t!("rune.session.untitled")).into_owned();
         let mark = status_mark(s, p, session.status);
         let age = crate::time::label(now, session.activity);
         let status_label = status_label(session.status);
