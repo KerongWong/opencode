@@ -1,9 +1,9 @@
 ---
 phase: "02"
 slug: "custom-sidebar-layout-mode-navigation-surface"
-status: draft
+status: validated
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-27"
 ---
 
@@ -38,9 +38,9 @@ created: "2026-12-27"
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 02-01-01 | 01 | 1 | SET-01..06, PLUGIN-01/04/05, VIS-03, REQ-layout-settings-entry | T-02-01, T-02-04 | Settings third card selects Registry mode with correct order (sync layout before open sidebar); official predicates keep Tabs/Home semantics; draft title predicate includes Registry; official views/storage untouched when mode off | Story + code audit + build | `cd packages/desktop && cargo check -p opencode-feature-settings --offline && cargo check -p opencode-desktop --offline` | ? pending | ? pending |
-| 02-01-02 | 01 | 1 | UI-01, X-01, PLUGIN-03/05 | T-02-01, T-02-02, T-02-03 | Registry stamp includes scroller gutter; A-1 strip vertical compact rows with closing-tab consistency and empty-title fallback; both-empty container wrapped; adapter projection-only documented | Story + code audit + build | `cd packages/desktop && cargo check -p opencode-feature-workspace-registry --offline && cargo check -p opencode-desktop --offline` | ? pending | ? pending |
-| 02-01-03 | 01 | 1 | PLUGIN-01/03/04/05, X-01, X-04, UI-01, SET-01..06, VIS-03 | T-02-01..05, T-02-SC | Exhaustive NavSurface dispatch, zero Registry reads/writes when off, i18n/token/no-tests evidence, guardrails, Story/live observations | build/guardrails + Story + audit | `cd packages/desktop && cargo check -p opencode-feature-workspace-registry --offline && cargo check -p opencode-desktop --offline && pwsh scripts/guardrails.ps1` | ? pending | ? pending |
+| 02-01-01 | 01 | 1 | SET-01..06, PLUGIN-01/04/05, VIS-03, REQ-layout-settings-entry | T-02-01, T-02-04 | Settings third card selects Registry mode with correct order (sync layout before open sidebar); official predicates keep Tabs/Home semantics; draft title predicate includes Registry; official views/storage untouched when mode off | Story + code audit + build | `cd packages/desktop && cargo check -p opencode-feature-settings --offline && cargo check -p opencode-desktop --offline` | existing | passed |
+| 02-01-02 | 01 | 1 | UI-01, X-01, PLUGIN-03/05 | T-02-01, T-02-02, T-02-03 | Registry stamp includes scroller gutter; A-1 strip vertical compact rows with closing-tab consistency and empty-title fallback; both-empty container wrapped; adapter projection-only documented | Story + code audit + build | `cd packages/desktop && cargo check -p opencode-feature-workspace-registry --offline && cargo check -p opencode-desktop --offline` | existing | passed |
+| 02-01-03 | 01 | 1 | PLUGIN-01/03/04/05, X-01, X-04, UI-01, SET-01..06, VIS-03 | T-02-01..05, T-02-SC | Exhaustive NavSurface dispatch, zero Registry reads/writes when off, i18n/token/no-tests evidence, guardrails, Story/live observations | build/guardrails + Story + audit | `cd packages/desktop && cargo check -p opencode-feature-workspace-registry --offline && cargo check -p opencode-desktop --offline && pwsh scripts/guardrails.ps1` | existing | passed |
 
 *Status: ? pending → ? green → ? red → ?? flaky*
 
@@ -66,11 +66,19 @@ Existing infrastructure covers all phase requirements — no automated test file
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies (manual/Story verification documented)
-- [ ] Sampling continuity: no 3 consecutive tasks without verification
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (manual/Story verification documented)
+- [x] Sampling continuity: no 3 consecutive tasks without verification
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 120s
 - [ ] `nyquist_compliant: true` set in frontmatter (manual-only phase per packages/desktop no-tests policy; keep false if manual-only)
 
-**Approval:** pending
+**Approval:** approved 2026-12-27
+
+## Validation Audit 2026-12-27
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 5 |
