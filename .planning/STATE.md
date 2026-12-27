@@ -4,16 +4,16 @@ milestone: v1.0
 current_phase: 3
 current_phase_name: Registry Sidebar Interactions & Persistence
 status: executing
-stopped_at: Phase 3 context gathered
-last_updated: "2026-12-27T08:30:40.112Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-12-27T08:45:22Z"
 last_activity: 2026-12-27
-last_activity_desc: Phase 2 complete, transitioned to Phase 3
-state_head: 3903babdb156b4ff06a3e96cbfd576d0c234e88c
+last_activity_desc: Phase 3 plan 01 complete; real-host gate pending
+state_head: 6d03ffb32a
 progress:
   total_phases: 5
   completed_phases: 2
   total_plans: 3
-  completed_plans: 2
+  completed_plans: 3
 milestone_name: Custom Sidebar Core
 ---
 
@@ -28,17 +28,17 @@ See: .planning/PROJECT.md (updated 2026-12-27)
 
 ## Current Position
 
-Phase: 3 (Registry Sidebar Interactions & Persistence) — READY TO EXECUTE
-Plan: Not started
-Status: Ready to execute
-Last activity: 2026-12-27 — Phase 2 complete, transitioned to Phase 3
+Phase: 3 (Registry Sidebar Interactions & Persistence) — PLAN 1/1 COMPLETE
+Plan: 1/1 complete (03-01)
+Status: Plan complete — awaiting phase verification and attended real-host gate
+Last activity: 2026-12-27 — Phase 3 plan 01 complete (real-host gate pending/blocked)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 2
+- Total plans completed: 3
 - Average duration: 15 min
-- Total execution time: 0.5 hours
+- Total execution time: 0.6 hours
 
 **By Phase:**
 
@@ -46,9 +46,10 @@ Last activity: 2026-12-27 — Phase 2 complete, transitioned to Phase 3
 |-------|-------|-------|----------|
 | 1 | 1 | - | - |
 | 2 | 1 | - | - |
+| 3 | 1 | 17 min | 17 min |
 
 **Recent Trend:**
-- Last 5 plans: none
+- Last 5 plans: 03-01 (17 min)
 - Trend: Stable
 
 *Updated after each plan completion*
@@ -58,6 +59,7 @@ Last activity: 2026-12-27 — Phase 2 complete, transitioned to Phase 3
 |------|----------|-------|-------|
 | Phase 01 P01 | 10 min | 3 tasks | 3 files |
 | Phase 02 P01 | 19 min | 3 tasks | 6 files |
+| Phase 03 P01 | 17 min | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -76,14 +78,15 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Phase 02]: G1 pick_mode order fixed to change_settings → sync_tab_layout → conditional open_sidebar only when entering Registry; G4 reverted home_search and uses_drafts_section to recent_list() only while retaining needs_inbox_requests, notification reveal, and sidebar snapshot gates.
 - [Phase 02]: Registry stamp includes active-scope scroller gutter; open-tab snapshot filters closing tabs and projects loaded session titles for rune.session.untitled fallback; registry-list-content wraps every list branch including both-empty; adapter boundaries documented as Phase 4 follow-ups.
 - [Phase 02]: Phase 2 evidence is headless Story/fixture observation + code audit + build/check/guardrails only; no real-host persistence/restart/scope-isolation claim and no automated tests added.
+- [Phase 03]: Closed G1-G8 in the feature crate/adapter with StateSlots menu state, mount-scoped scroll restore/BootedDirty retention, explicit dialog return_focus/no-focus closes, status a11y hiding, normalized path fallback, and guarded quick-new/more; evidence classes recorded separately in 03-REAL-HOST-GATE.md and 03-01-SUMMARY.md.
 
 ### Pending Todos
 
-None yet.
+- Complete attended real-host gate (native SQLite exit/restart, served Web localStorage reload, real local + distinct non-local scope) and narrow/theme/RTL visual matrices; see .planning/phases/03-registry-sidebar-interactions-persistence/03-REAL-HOST-GATE.md (all pending/blocked).
 
 ### Blockers/Concerns
 
-None yet.
+- Web served real-host gate blocked/pending: missing wasm-bindgen CLI and packages/desktop/target/web bundle; wasm32 target is present in the 1.99.1 toolchain; Windows/wasm HostPlatform fallback risk unverified; no toolchain installed.
 
 ## Deferred Items
 
@@ -99,6 +102,6 @@ Items acknowledged and deferred for this round:
 
 ## Session Continuity
 
-Last session: 2026-12-27T07:43:03.504Z
-Stopped at: Phase 3 context gathered
-Resume file: .planning/phases/03-registry-sidebar-interactions-persistence/03-CONTEXT.md
+Last session: 2026-12-27T08:45:22Z
+Stopped at: Completed 03-01-PLAN.md
+Resume file: None

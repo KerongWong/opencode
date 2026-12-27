@@ -135,9 +135,9 @@ status: complete
 
 1. **Task 1: End-to-end per-scope persistence and scroll correctness with scope/mode cleanup (G1/G2/G4/G8)** — `b6a44316b4` (feat)
 2. **Task 2: Dialog focus restore, row/a11y/fallback hardening and quick-new/more guards (G3/G5/G6/G7)** — `9df43142ef` (feat)
-3. **Task 3: Audit requirements, build/check/Story evidence and early real-host gate** — Task 3 docs commit recorded in the metadata follow-up (this file + `03-REAL-HOST-GATE.md`)
+3. **Task 3: Audit requirements, build/check/Story evidence and early real-host gate** — `6d03ffb32a` (docs: this file + `03-REAL-HOST-GATE.md`)
 
-**Plan metadata:** final docs commit with SUMMARY/STATE/ROADMAP/REQUIREMENTS (recorded after this file's Task 3 commit).
+**Plan metadata:** final docs commit with SUMMARY/STATE/ROADMAP/REQUIREMENTS/state bookkeeping.
 
 ## Files Created/Modified
 
@@ -287,7 +287,7 @@ Residual real-host/live-visual items remain pending as above; code-level evidenc
 - **Web localStorage reload real-host gate:** blocked/pending — missing `wasm-bindgen` CLI and `packages/desktop/target/web` served bundle; Windows/wasm `HostPlatform::current()` → Linux fallback risk unverified; no toolchain install performed.
 - **Real local + distinct non-local server scope isolation gate:** pending (manual/human-attended) — requires second real non-local server; never two local/sidecars.
 - **Visual/attended backstops:** narrow-width/sidebar-resize 136–640pt and standard↔narrow, theme/high-contrast matrix, RTL/LTR matrix, reduced-motion/live pointer/keyboard/Shift+F10/drag/focus/dialog observations: pending (manual/human-attended).
-- **G-state requirements in REQUIREMENTS.md** remain unchecked until the phase verification/real-host gate confirms; this summary does not upgrade pending real-host/visual items to passed.
+- **Requirement bookkeeping caveat:** REQUIREMENTS.md checkboxes follow plan completion per workflow; this summary does not upgrade pending real-host/visual items to passed, and Phase 3 verification/real-host gate must still confirm them.
 
 ## Next Phase Readiness
 
@@ -299,3 +299,10 @@ Residual real-host/live-visual items remain pending as above; code-level evidenc
 *Phase: 03-registry-sidebar-interactions-persistence*
 *Plan: 01*
 *Completed: 2026-12-27*
+
+## Self-Check: PASSED
+
+- Key files exist: `.planning/phases/03-registry-sidebar-interactions-persistence/03-REAL-HOST-GATE.md`, `.planning/phases/03-registry-sidebar-interactions-persistence/03-01-SUMMARY.md` — FOUND.
+- Task commits on HEAD: `b6a44316b4`, `9df43142ef`, `6d03ffb32a` — FOUND (all ancestors of HEAD).
+- Build/check evidence re-run: feature/desktop checks, feature clippy `-D warnings`, desktop build, guardrails 14/14, `web.ps1 -Check` — PASSED (real-host gate remains pending/blocked as recorded).
+- No source edits in Task 3; only evidence/summary/state/roadmap/requirements docs changed in Task 3 and metadata follow-up.

@@ -12,7 +12,7 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
 
 - [x] **Phase 1: Feature Crate Foundation & Registry Model** - Buildable isolated crate, path normalization, tolerant decode, locked remove no-op semantics, and registered Story. (completed 2026-12-27)
 - [x] **Phase 2: Custom Sidebar Layout Mode & Navigation Surface** - Default-off third layout mode, settings search/persistence, official shell reuse, `NavSurface::Registry` contract, A-1 Open tabs strip, and thin host adapter. (completed 2026-12-27)
-- [ ] **Phase 3: Registry Sidebar Interactions & Persistence** - Workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, server-scope isolation, and early real-host persistence gate.
+- [x] **Phase 3: Registry Sidebar Interactions & Persistence** - Workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, server-scope isolation, and early real-host persistence gate. (completed 2026-12-27)
 - [ ] **Phase 4: Session Projection, Status & Relative Time** - Exact-directory root sessions, event refresh, official read-only status projection/icons, and relative time.
 - [ ] **Phase 5: Retained-Scope Acceptance & HIST Regression** - Verify retained A1–A7/A9/A12–A14/A11 fold-scroll + A-1, HIST regression-only, three evidence classes, and deferred record.
 
@@ -55,7 +55,8 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
   3. Persistence & quick draft: drag reorder writes `order = index` only for visible rows; `scrollTop` saves per server scope with rAF coalescing (≤1 write/frame) and restores only when current `scrollTop == 0`; `expanded` persists `true` on expand and deletes the key on collapse, add/restore auto-expands and persists, untouched rows default collapsed, no-op/invalid paths never write; storage uses `opencode.global.dat` with local key `workspace-registry.v1` and non-local `<scope>\0workspace-registry.v1` (Web `localStorage` `opencode.global.dat:<key>`); switching server loads/rebuilds its own document with no shared rows/titles/order/scroll/collapse; quick new-session calls official `open_draft_in(server, directory)` (create/focus draft, no server session, no Registry/layout mutation); late old-scope callbacks are discarded (REG-03, REG-09, REG-11, ACT-05, ACT-06, REQ-new-session-button).
   4. Menus, dialogs, a11y and failures: workspace menu supports pointer click, right-click `contextmenu`, `Shift+F10`, containing Rename and Remove workspace; overlays/dialogs use official Rune overlay layer, close on outside click/Escape, capture/restore focus, and clean up uncommitted state on close/server switch; all interactions keyboard operable with visible focus and accessible names/descriptions, color never sole carrier; semantic theme tokens adapt light/dark/high-contrast and RTL/LTR; failures give non-blocking Toast feedback without half-updated UI; malformed path/title/scroll input never panics (UI-07, UI-08, X-02, X-03, X-05, VIS-01, VIS-02, VIS-04).
   5. Early real-host persistence gate: in an isolated real native host (SQLite, full exit/restart) and Web host (localStorage reload), a seeded existing Registry document is not overwritten on cold start (`Waiting → Booted → BootedDirty → Ready`), register/rename/remove/restore/sort/collapse(`expanded`)/scroll persist across restart/reload, no-change operations cause no storage write, and a real local + distinct non-local server scope show isolated documents with no cross-scope writes; observations are recorded separately as real-host evidence (not Story/build) (REG-03, REG-11).
-**Plans**: TBD
+**Plans**: 1/1 plans complete
+- [x] 03-01-PLAN.md
 **UI hint**: yes
 
 ### Phase 4: Session Projection, Status & Relative Time
@@ -100,6 +101,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 |-------|----------------|--------|-----------|
 | 1. Feature Crate Foundation & Registry Model | 1/1 | Complete    | 2026-12-27 |
 | 2. Custom Sidebar Layout Mode & Navigation Surface | 1/1 | Complete    | 2026-12-27 |
-| 3. Registry Sidebar Interactions & Persistence | 0/TBD | Not started | - |
+| 3. Registry Sidebar Interactions & Persistence | 1/1 | Complete    | 2026-12-27 |
 | 4. Session Projection, Status & Relative Time | 0/TBD | Not started | - |
 | 5. Retained-Scope Acceptance & HIST Regression | 0/TBD | Not started | - |
