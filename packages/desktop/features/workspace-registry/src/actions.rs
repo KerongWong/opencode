@@ -419,9 +419,11 @@ pub fn open_rename_dialog(
         directory: directory.to_owned(),
         original: title.to_owned(),
         editor: Box::new(editor),
-        return_focus: return_focus.clone(),
+        return_focus,
     };
-    host.on_overlay_opened(RENAME_OVERLAY_ID, return_focus);
+    // No overlay-stack focus restore: `cancel_dialog` validates scope and generation before
+    // restoring `DialogState::return_focus`, including when Escape dismisses the overlay.
+    host.on_overlay_opened(RENAME_OVERLAY_ID, None);
 }
 
 pub fn open_remove_dialog(
@@ -441,9 +443,11 @@ pub fn open_remove_dialog(
         generation,
         directory: directory.to_owned(),
         title: title.to_owned(),
-        return_focus: return_focus.clone(),
+        return_focus,
     };
-    host.on_overlay_opened(REMOVE_OVERLAY_ID, return_focus);
+    // No overlay-stack focus restore: `cancel_dialog` validates scope and generation before
+    // restoring `DialogState::return_focus`, including when Escape dismisses the overlay.
+    host.on_overlay_opened(REMOVE_OVERLAY_ID, None);
 }
 
 fn clear_dialog_state(host: &mut dyn WorkspaceRegistryHost) {
