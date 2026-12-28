@@ -3,11 +3,11 @@
 //! write reaches real storage, and this is not real-host SQLite/localStorage persistence evidence.
 
 use opencode_feature_workspace_registry::{
-    HostPlatform, RegistryStatus, WorkspaceRegistry, default_title, directory_key, install,
-    normalize_directory, registrable, time,
+    HostPlatform, RegistryStatus, RegistryStatusCandidates, WorkspaceRegistry, default_title,
+    directory_key, install, normalize_directory, registrable, time,
 };
 use opencode_kit::servers::ServerScope;
-use rune::{El, col, text};
+use rune::{El, col, el, row, text};
 use serde_json::json;
 
 use crate::App;
@@ -21,12 +21,15 @@ const VARIANTS: &[(&str, usize)] = &[
     ("No-op guard", 3),
     ("Sorting, fold and scroll", 4),
     ("Path boundaries", 5),
+    ("Status & time", 6),
 ];
 
 thread_local! {
     /// The last model operation label and `changed` result this story observed, cleared on reset.
     static LAST_OPERATION: std::cell::Cell<Option<(&'static str, bool)>> =
         const { std::cell::Cell::new(None) };
+    /// Story-only transition fixture: 0 working, 1 unread after finish, 2 idle after read-clear.
+    static STATUS_STAGE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
 }
 
 fn record_operation(label: &'static str, changed: bool) -> bool {
@@ -161,6 +164,15 @@ const KEYS: &[Trigger] = &[
         install_legacy_document(s);
         LAST_OPERATION.set(None);
     }),
+    Trigger::key('y', "Advance status transition (working -> unread -> idle)", |_, _| {
+        let next = match STATUS_STAGE.get() {
+            0 => 1,
+            1 => 2,
+            _ => 0,
+        };
+        STATUS_STAGE.set(next);
+        LAST_OPERATION.set(None);
+    }),
 ];
 
 fn active_scope(s: &App) -> ServerScope {
@@ -198,6 +210,7 @@ fn first_visible(s: &App) -> Option<String> {
 
 fn reset(s: &mut App) {
     LAST_OPERATION.set(None);
+    STATUS_STAGE.set(0);
     s.settings.new_navigation.mode = crate::settings::new_navigation::NavMode::Registry;
     let platform = s.host_platform();
     let alpha = normalized(s, "alpha");
@@ -305,6 +318,14 @@ fn reset(s: &mut App) {
                 },
             }),
         },
+        6 => json!({
+            "version": "workspace-registry.v1",
+            "entries": [
+                { "directory": alpha, "title": "Alpha", "order": 0, "createdAt": 10 },
+                { "directory": beta, "title": "Beta", "order": 1, "createdAt": 20 },
+            ],
+            "expanded": { (alpha_key): true },
+        }),
         _ => json!({ "version": "workspace-registry.v1", "entries": [], "scrollTop": 0 }),
     };
     let scope = active_scope(s);
@@ -426,7 +447,7 @@ fn view(s: &App, p: &Pal) -> El {
         default_title(&posix_trailing),
         default_title(&posix_root),
     );
-    col()
+    let mut root = col()
         .key("workspace-registry-story")
         .w(760.0)
         .padding(20.0)
@@ -451,11 +472,160 @@ fn view(s: &App, p: &Pal) -> El {
             text(format!("Relative time\nnow..30m..1h..1d = {ages}\nStatus priority\n{priorities}"))
                 .color(p.faint),
         )
-        .child(text(format!("Storage keys\n{storage}")).color(p.faint))
+        .child(text(format!("Storage keys\n{storage}")).color(p.faint));
+    if *s.fixture_run.variant == 6 {
+        root = root
+            .child(status_time_observations(s, p))
+            .child(
+                text(format!("Relative time boundaries\n{}", time_boundaries(now)))
+                    .color(p.faint),
+            );
+    }
+    root.child(
+        text("Evidence\nModel/Story evidence only — in-memory fixture (persists() == false), not real-host SQLite/localStorage persistence evidence.")
+            .color(p.faint),
+    )
+}
+
+fn status_time_observations(s: &App, p: &Pal) -> El {
+    let scenarios: [(&str, RegistryStatusCandidates); 10] = [
+        (
+            "failed alone (no unread)",
+            RegistryStatusCandidates::new(true, false, false, false, false),
+        ),
+        (
+            "failed over approval/input/working/unread",
+            RegistryStatusCandidates::new(true, true, true, true, true),
+        ),
+        (
+            "approval + input + working + unread",
+            RegistryStatusCandidates::new(false, true, true, true, true),
+        ),
+        (
+            "input + working",
+            RegistryStatusCandidates::new(false, false, true, true, false),
+        ),
+        (
+            "working + unread",
+            RegistryStatusCandidates::new(false, false, false, true, true),
+        ),
+        (
+            "unread",
+            RegistryStatusCandidates::new(false, false, false, false, true),
+        ),
+        (
+            "idle (no candidates)",
+            RegistryStatusCandidates::new(false, false, false, false, false),
+        ),
+        (
+            "muted: failed + unread masked",
+            RegistryStatusCandidates::new(false, false, false, false, false),
+        ),
+        (
+            "muted: approval preserved",
+            RegistryStatusCandidates::new(false, true, false, false, false),
+        ),
+        (
+            "muted: working preserved",
+            RegistryStatusCandidates::new(false, false, false, true, false),
+        ),
+    ];
+    let mut panel = col()
+        .key("registry-status-time")
+        .w_full()
+        .gap(6.0)
         .child(
-            text("Evidence\nModel/Story evidence only — in-memory fixture (persists() == false), not real-host SQLite/localStorage persistence evidence.")
-                .color(p.faint),
-        )
+            text("Status & time observations (model/Story evidence only — in-memory fixture)")
+                .color(p.text),
+        );
+    for (name, candidates) in scenarios {
+        let resolved = candidates.resolve();
+        let label = opencode_feature_workspace_registry::status::status_label(resolved)
+            .unwrap_or_else(|| "none".to_owned());
+        let mark = opencode_feature_workspace_registry::status::status_mark(s, p, resolved);
+        panel = panel.child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(el().size(16.0, 16.0).center().children(mark))
+                .child(
+                    text(format!(
+                        "{name} -> {resolved:?} ({label}) · {}",
+                        status_mark_tokens(resolved)
+                    ))
+                    .color(p.muted),
+                ),
+        );
+    }
+    let stage = STATUS_STAGE.get();
+    let (stage_name, stage_candidates) = match stage {
+        0 => (
+            "working",
+            RegistryStatusCandidates::new(false, false, false, true, false),
+        ),
+        1 => (
+            "unread after finish",
+            RegistryStatusCandidates::new(false, false, false, false, true),
+        ),
+        _ => (
+            "idle after read-clear/open",
+            RegistryStatusCandidates::new(false, false, false, false, false),
+        ),
+    };
+    let resolved = stage_candidates.resolve();
+    let mark = opencode_feature_workspace_registry::status::status_mark(s, p, resolved);
+    panel = panel.child(
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child(el().size(16.0, 16.0).center().children(mark))
+            .child(
+                text(format!(
+                    "transition [y]: stage {stage} -> {stage_name} -> {resolved:?} · {}",
+                    status_mark_tokens(resolved)
+                ))
+                .color(p.muted),
+            ),
+    );
+    panel.child(
+        text("Muted candidate sets: adapter masks failed/unread; approval/input/working follow official semantics.")
+            .color(p.faint),
+    )
+}
+
+fn status_mark_tokens(status: RegistryStatus) -> &'static str {
+    match status {
+        RegistryStatus::Failed => "CIRCLE_X 14pt p.danger",
+        RegistryStatus::Approval => "CIRCLE_EXCLAMATION 14pt p.warning",
+        RegistryStatus::Input => "HELP 14pt p.warning",
+        RegistryStatus::Working => "activity_ring 14pt (static on reduced_motion/settled_software)",
+        RegistryStatus::Unread => "CHECK_SMALL 14pt p.success",
+        RegistryStatus::Idle => "no mark (16x16 slot retained)",
+    }
+}
+
+fn time_boundaries(now: i64) -> String {
+    let cases: [(i64, &str); 8] = [
+        (0, "0s"),
+        (59, "59s"),
+        (60, "60s"),
+        (3599, "3599s"),
+        (3600, "3600s"),
+        (86399, "86399s"),
+        (86400, "86400s"),
+        (-60, "future now+60s"),
+    ];
+    cases
+        .into_iter()
+        .map(|(seconds, name)| {
+            let then = now - seconds * 1_000;
+            let age = time::RelativeAge::of(now, then);
+            format!("{name} -> {} ({age:?})", time::label(now, then))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 rune_register::register!(crate::stories::STORY_LIST: Story = [
