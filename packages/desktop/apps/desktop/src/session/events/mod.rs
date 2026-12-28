@@ -178,7 +178,7 @@ fn is_execution_ended(ty: &str) -> bool {
     matches!(ty, "session.execution.succeeded" | "session.execution.failed" | "session.execution.interrupted")
 }
 
-fn is_shutdown_interrupt(ty: &str, data: &Value) -> bool {
+pub(crate) fn is_shutdown_interrupt(ty: &str, data: &Value) -> bool {
     ty == "session.execution.interrupted" && data["reason"] == "shutdown"
 }
 

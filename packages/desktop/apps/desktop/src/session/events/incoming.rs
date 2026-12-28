@@ -212,6 +212,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             crate::terminal::split::note_server_connected(s);
             s.pump_outbox();
             crate::session_viewed::connected(s);
+            crate::registry::on_reconnected(s);
             s.stream_back();
             s.check_sends();
             s.reconnected_starts(tx);

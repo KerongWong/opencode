@@ -343,6 +343,7 @@ impl App {
             changed |= crate::location_missing::moved(self, sid, directory);
         }
         if let Some(m) = crate::files::split::ready_module(self) { (m.watch_on_event)(self, ty, data, sid); }
+        changed |= crate::registry::on_session_event(self, ty, data, sid);
         if ty.starts_with("pty.") || ty.starts_with("persistent-pty.") {
             changed |= self.apply_pty_event(ty, data);
         }

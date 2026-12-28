@@ -498,7 +498,7 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
                 .as_ref()
                 .is_some_and(|key| visible.contains(key));
             let new_visible = !new_key.is_empty() && visible.contains(&new_key);
-            if old_key.is_none() && !new_visible {
+            if !old_visible && !new_visible {
                 return false;
             }
             let state = host.registry_mut();
@@ -647,10 +647,10 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
             let collapsed: Vec<String> = store
                 .entries
                 .iter()
-                .filter_map(|(key, load)| {
-                    (!expanded.contains(key) && matches!(load, RowLoad::Requested { .. }))
-                        .then(|| key.clone())
+                .filter(|(key, load)| {
+                    !expanded.contains(*key) && matches!(load, RowLoad::Requested { .. })
                 })
+                .map(|(key, _)| key.clone())
                 .collect();
             for key in collapsed {
                 store.cancel_request(&key);

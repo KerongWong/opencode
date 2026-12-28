@@ -11,8 +11,8 @@ use std::rc::Rc;
 use opencode_feature_workspace_registry::dialog::{remove_view, rename_view};
 use opencode_feature_workspace_registry::{
     ContextMenuPick, HostPlatform, OpenTabInfo, OpenTabKind, RegistrySession,
-    RegistryStatusCandidates, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, State as RegistryState,
-    WorkspaceRegistryHost,
+    RegistryStatusCandidates, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, SessionEvent,
+    State as RegistryState, WorkspaceRegistryHost,
 };
 use opencode_kernel::{Feature, KernelBuilder, OverlayRegistration, Slot};
 use opencode_kit::servers::{ServerKey, ServerScope};
@@ -65,8 +65,9 @@ pub(crate) fn reveal(s: &App, uid: &str, tx: &mut Tx) -> bool {
 }
 
 /// Compact reactive stamp for the Registry sidebar region: registry state, open tabs/route,
-/// active server, session projection, minute clock and draft titles. Streaming-only changes that
-/// do not alter these inputs keep the region cached.
+/// active server, scroller gutter and draft titles always; session projection and the minute clock
+/// only while expanded rows actually need them, so collapsed-only sidebars do not rebuild on
+/// minute ticks or unrelated session updates.
 pub(crate) fn stamp(s: &App) -> u64 {
     let _ = s.kernel.slots.get(&WORKSPACE_REGISTRY);
     let _ = s.kernel.slots.get(&crate::tabs::pins::PINS);
@@ -77,6 +78,8 @@ pub(crate) fn stamp(s: &App) -> u64 {
     let _ = &*s.source;
     let server = crate::servers::runtime::active(s);
     let scope = s.active_server_scope();
+    let expanded = opencode_feature_workspace_registry::has_expanded_rows(s);
+    let timed = expanded && opencode_feature_workspace_registry::has_visible_time_rows(s);
     let mut h = DefaultHasher::new();
     (
         s.kernel.slots.cell_id(&WORKSPACE_REGISTRY),
@@ -87,7 +90,6 @@ pub(crate) fn stamp(s: &App) -> u64 {
         Tracked::version(&s.route),
         Tracked::version(&s.settings),
         Tracked::version(&s.source),
-        s.now_minute_ms(),
         crate::shell::navigation::drafts::drafts_restore_stamp(s),
         // Registry scroller gutter is measured after layout, outside Tracked state; a scrollbar
         // appearing or disappearing must rebuild the sidebar region like the official gutters.
@@ -99,11 +101,14 @@ pub(crate) fn stamp(s: &App) -> u64 {
         s.kernel.slots.version(&crate::tabs::sections::SECTIONS),
         crate::servers::version(),
         crate::servers::runtime::version(),
-        crate::projects::home::store_version(),
-        crate::plugin_host::services::session::owners::version(s),
     )
         .hash(&mut h);
-    session_stamp(s, server).hash(&mut h);
+    if timed {
+        s.now_minute_ms().hash(&mut h);
+    }
+    if expanded {
+        session_stamp(s, server).hash(&mut h);
+    }
     h.finish()
 }
 
@@ -111,7 +116,6 @@ fn session_stamp(s: &App, server: &ServerKey) -> u64 {
     // These reads also subscribe the view region to the official session/status sources.
     let _ = &*s.source;
     let _ = &*s.sessions;
-    let _ = &*s.projects;
     let _ = &*s.running;
     let _ = &*s.requests;
     let _ = &*s.pending;
@@ -119,11 +123,6 @@ fn session_stamp(s: &App, server: &ServerKey) -> u64 {
     let _ = &*s.recent_page;
     let _ = &*s.queue.starts;
     let _ = &*s.unsent;
-    let _ = &*s.project_state.closed;
-    let _ = &*s.sidebar_inbox.state_tracked();
-    let _ = &*s.sidebar_inbox.branches;
-    let checkout = s.checkout.tracked();
-    let _ = &**checkout;
     let _ = s.kernel.slots.get(&crate::subagents::WORKING_JOBS);
     let _ = s.kernel.slots.get(&crate::session_menu::MENUS);
     let _ = s.kernel.slots.get(&crate::session_viewed::VIEWING);
@@ -135,46 +134,118 @@ fn session_stamp(s: &App, server: &ServerKey) -> u64 {
         Tracked::version(&s.source),
         Tracked::id(&s.sessions),
         Tracked::version(&s.sessions),
-        Tracked::id(&s.projects),
-        Tracked::version(&s.projects),
         Tracked::version(&s.running),
         Tracked::version(&s.requests),
         Tracked::version(&s.pending),
+        Tracked::version(&s.inboxes),
     )
         .hash(&mut h);
     (
-        Tracked::version(&s.inboxes),
         Tracked::version(&s.recent_page),
         Tracked::version(&s.queue.starts),
         Tracked::version(&s.unsent),
-        Tracked::version(&s.project_state.closed),
-        Tracked::version(s.sidebar_inbox.state_tracked()),
         s.kernel.slots.cell_id(&crate::subagents::WORKING_JOBS),
         s.kernel.slots.version(&crate::subagents::WORKING_JOBS),
         s.kernel.slots.cell_id(&crate::session_menu::MENUS),
         s.kernel.slots.version(&crate::session_menu::MENUS),
-    )
-        .hash(&mut h);
-    (
         s.kernel.slots.version(&crate::session_viewed::VIEWING),
         s.kernel.slots.version(&crate::permission::PERMISSION_SENT),
         Tracked::version(&s.settings),
-        Tracked::version(&s.tabs),
-        Tracked::version(&s.route),
-        Tracked::version(s.checkout.tracked()),
-        Tracked::version(&s.sidebar_inbox.branches),
-        crate::servers::version(),
-        crate::servers::runtime::version(),
-        crate::projects::home::store_version(),
-    )
-        .hash(&mut h);
-    (
-        crate::plugin_host::services::session::owners::version(s),
-        crate::shell::view::sidebar::list_stamp::stamp(s),
     )
         .hash(&mut h);
     opencode_feature_session_menu_generation().hash(&mut h);
     h.finish()
+}
+
+/// Notification-only bridge from the official event stream to the Registry feature: maps raw
+/// `ty`/`data` into the read-only feature DTO and never alters official event application or
+/// storage. Returns whether Registry feature state changed (so the window redraws).
+pub(crate) fn on_session_event(s: &mut App, ty: &str, data: &Value, sid: &str) -> bool {
+    if sid.is_empty() {
+        return false;
+    }
+    let event = match ty {
+        "session.created" => {
+            let parent_id = data["parentID"]
+                .as_str()
+                .filter(|parent| !parent.is_empty())
+                .map(str::to_owned)
+                .or_else(|| {
+                    s.session_untracked(sid)
+                        .and_then(|info| info.parent.as_deref().map(str::to_owned))
+                });
+            let directory = data["location"]["directory"]
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| {
+                    s.session_untracked(sid)
+                        .map(|info| info.directory.to_string())
+                })
+                .unwrap_or_default();
+            SessionEvent::Created {
+                id: sid.to_owned(),
+                parent_id,
+                directory,
+            }
+        }
+        "session.archived" => SessionEvent::Archived { id: sid.to_owned() },
+        "session.unarchived" => SessionEvent::Unarchived { id: sid.to_owned() },
+        "session.deleted" => SessionEvent::Deleted { id: sid.to_owned() },
+        "session.renamed" => SessionEvent::Renamed { id: sid.to_owned() },
+        "session.moved" => {
+            let directory = data["location"]["directory"]
+                .as_str()
+                .map(str::to_owned)
+                .or_else(|| {
+                    s.session_untracked(sid)
+                        .map(|info| info.directory.to_string())
+                })
+                .unwrap_or_default();
+            SessionEvent::Moved {
+                id: sid.to_owned(),
+                directory,
+            }
+        }
+        t if is_registry_activity_event(t) => {
+            if crate::session::events::is_shutdown_interrupt(ty, data) {
+                return false;
+            }
+            SessionEvent::Activity { id: sid.to_owned() }
+        }
+        _ => return false,
+    };
+    opencode_feature_workspace_registry::session_event(s, event)
+}
+
+fn is_registry_activity_event(ty: &str) -> bool {
+    matches!(
+        ty,
+        "session.inbox.enqueued"
+            | "session.inbox.delivered"
+            | "session.inbox.cancelled"
+            | "session.inbox.delivery.changed"
+            | "session.execution.started"
+            | "session.execution.succeeded"
+            | "session.execution.failed"
+            | "session.execution.interrupted"
+            | "permission.asked"
+            | "permission.replied"
+            | "form.created"
+            | "form.replied"
+            | "form.cancelled"
+            | "session.viewed"
+            | "session.idle"
+            | "session.retry.scheduled"
+            | "session.step.started"
+            | "session.step.failed"
+            | "session.synthetic"
+    )
+}
+
+/// Notification-only reconnect hook: clears the active scope's session cache/tombstones and
+/// schedules one full visible-table reload without any availability probe.
+pub(crate) fn on_reconnected(s: &mut App) {
+    let _ = opencode_feature_workspace_registry::session_reconnected(s);
 }
 
 fn opencode_feature_session_menu_generation() -> (u64, u64) {

@@ -114,15 +114,19 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
             }
             content = content.child(header);
             if expanded {
-                let row_now = match now {
-                    Some(value) => value,
-                    None => {
-                        let value = s.now_minute_ms();
-                        now = Some(value);
-                        value
+                let sessions = s.registry().sessions_for(&scope, &key);
+                let row_now = if sessions.is_empty() {
+                    0
+                } else {
+                    match now {
+                        Some(value) => value,
+                        None => {
+                            let value = s.now_minute_ms();
+                            now = Some(value);
+                            value
+                        }
                     }
                 };
-                let sessions = s.registry().sessions_for(&scope, &key);
                 content = content.child(crate::row_view::session_rows::<H>(
                     s,
                     p,
