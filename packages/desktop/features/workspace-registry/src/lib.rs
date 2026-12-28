@@ -30,10 +30,8 @@ pub use model::{DOCUMENT_VERSION, RegisterResult, WorkspaceEntry, WorkspaceRegis
 pub use path::{
     HostPlatform, default_title, directory_key, normalize_directory, registrable,
 };
-pub use sessions::{
-    SessionEvent, has_expanded_rows, has_visible_time_rows, session_event, session_reconnected,
-};
-pub use state::State;
+pub use sessions::{SessionEvent, session_event, session_reconnected};
+pub use state::{State, has_expanded_rows, has_visible_time_rows};
 pub use status::RegistryStatusCandidates;
 
 use std::collections::HashSet;

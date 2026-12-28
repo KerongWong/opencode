@@ -10,7 +10,6 @@ use opencode_kit::servers::{ServerKey, ServerScope};
 use crate::host::{RegistrySession, WorkspaceRegistryHost};
 use crate::path::{HostPlatform, directory_key};
 use crate::project;
-use crate::state::State;
 
 const MAX_SESSION_INDEX: usize = 4096;
 const MAX_TOMBSTONES: usize = 256;
@@ -63,7 +62,7 @@ pub(crate) enum RowLoad {
 }
 
 impl RowLoad {
-    fn rows(&self) -> Option<&Rc<[RegistrySession]>> {
+    pub(crate) fn rows(&self) -> Option<&Rc<[RegistrySession]>> {
         match self {
             Self::Unloaded => None,
             Self::Requested { rows, .. } | Self::Loaded { rows, .. } => Some(rows),
@@ -318,50 +317,6 @@ impl SessionStore {
     }
 }
 
-/// State helpers used by view/projection/poll without host session queries.
-impl State {
-    pub(crate) fn sessions_for(&self, scope: &ServerScope, dir_key: &str) -> Rc<[RegistrySession]> {
-        let Some(scope_state) = self.scopes.get(scope) else {
-            return Rc::from(Vec::new());
-        };
-        scope_state.sessions.borrow().rows_for(dir_key)
-    }
-
-    pub(crate) fn session_dir_key(&self, scope: &ServerScope, id: &str) -> Option<String> {
-        self.scopes
-            .get(scope)?
-            .sessions
-            .borrow()
-            .row_index
-            .get(id)
-            .cloned()
-    }
-
-    pub(crate) fn session_rows_generation(&self, scope: &ServerScope) -> u64 {
-        self.scopes
-            .get(scope)
-            .map_or(0, |scope_state| scope_state.sessions.borrow().rows_generation)
-    }
-
-    pub(crate) fn loaded_directories(&self, scope: &ServerScope) -> Vec<String> {
-        let mut out = Vec::new();
-        let Some(scope_state) = self.scopes.get(scope) else {
-            return out;
-        };
-        let store = scope_state.sessions.borrow();
-        for load in store.entries.values() {
-            let Some(rows) = load.rows() else {
-                continue;
-            };
-            for row in rows.iter() {
-                out.push(row.directory.clone());
-            }
-        }
-        out
-    }
-
-}
-
 fn visible_keys(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, platform: HostPlatform) -> Option<HashSet<String>> {
     let doc = host.registry().get(scope)?;
     Some(
@@ -371,40 +326,6 @@ fn visible_keys(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, platform:
             .filter(|key| !key.is_empty())
             .collect(),
     )
-}
-
-/// Whether any visible workspace row of the active scope is expanded. Used by the adapter stamp so
-/// collapsed-only sidebars do not hash or subscribe to session sources.
-pub fn has_expanded_rows(host: &dyn WorkspaceRegistryHost) -> bool {
-    let scope = host.active_scope();
-    let platform = host.host_platform();
-    let Some(doc) = host.registry().get(&scope) else {
-        return false;
-    };
-    doc.visible().into_iter().any(|entry| {
-        let key = directory_key(&entry.directory, platform);
-        !key.is_empty() && doc.expanded(&key)
-    })
-}
-
-/// Whether any expanded visible row currently renders at least one cached session (and therefore
-/// relative-time text). Read-only: never calls a host session query.
-pub fn has_visible_time_rows(host: &dyn WorkspaceRegistryHost) -> bool {
-    let scope = host.active_scope();
-    let platform = host.host_platform();
-    let Some(doc) = host.registry().get(&scope) else {
-        return false;
-    };
-    for entry in doc.visible() {
-        let key = directory_key(&entry.directory, platform);
-        if !key.is_empty()
-            && doc.expanded(&key)
-            && !host.registry().sessions_for(&scope, &key).is_empty()
-        {
-            return true;
-        }
-    }
-    false
 }
 
 /// Expand/collapse transition hook: expanding an unloaded/collapsed-dirty row schedules exactly
@@ -632,28 +553,28 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
     let Some(scope_generation) = host.registry().scope_generation(&scope) else {
         return false;
     };
-    let Some(doc) = host.registry().get(&scope).cloned() else {
-        return false;
-    };
-    if !host.registry().scopes.contains_key(&scope) {
-        return false;
-    }
-    let visible: Vec<String> = {
-        let mut keys = Vec::new();
+    let (visible, expanded) = {
+        let Some(scope_state) = host.registry().scopes.get(&scope) else {
+            return false;
+        };
+        let Some(doc) = scope_state.phase.document() else {
+            return false;
+        };
+        let mut visible: Vec<String> = Vec::new();
+        let mut expanded: HashSet<String> = HashSet::new();
         for entry in doc.visible() {
             let key = directory_key(&entry.directory, platform);
-            if !key.is_empty() && !keys.contains(&key) {
-                keys.push(key);
+            if key.is_empty() || visible.contains(&key) {
+                continue;
             }
+            if doc.expanded(&key) {
+                expanded.insert(key.clone());
+            }
+            visible.push(key);
         }
-        keys
+        (visible, expanded)
     };
     let visible_set: HashSet<String> = visible.iter().cloned().collect();
-    let expanded: HashSet<String> = visible
-        .iter()
-        .filter(|key| doc.expanded(key))
-        .cloned()
-        .collect();
     let current_stamp = if expanded.is_empty() {
         None
     } else {

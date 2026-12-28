@@ -5,8 +5,9 @@ use std::rc::Rc;
 use opencode_kit::servers::ServerScope;
 use rune::{TextEdit, Tx};
 
-use crate::host::WorkspaceRegistryHost;
+use crate::host::{RegistrySession, WorkspaceRegistryHost};
 use crate::model::WorkspaceRegistry;
+use crate::path::directory_key;
 use crate::sessions::SessionStore;
 
 pub(crate) enum Phase {
@@ -393,4 +394,81 @@ impl State {
             _ => None,
         }
     }
+}
+
+/// State helpers used by view/projection/poll without host session queries.
+impl State {
+    pub(crate) fn sessions_for(&self, scope: &ServerScope, dir_key: &str) -> Rc<[RegistrySession]> {
+        let Some(scope_state) = self.scopes.get(scope) else {
+            return Rc::from(Vec::new());
+        };
+        scope_state.sessions.borrow().rows_for(dir_key)
+    }
+
+    pub(crate) fn session_dir_key(&self, scope: &ServerScope, id: &str) -> Option<String> {
+        self.scopes
+            .get(scope)?
+            .sessions
+            .borrow()
+            .row_index
+            .get(id)
+            .cloned()
+    }
+
+    pub(crate) fn session_rows_generation(&self, scope: &ServerScope) -> u64 {
+        self.scopes.get(scope).map_or(0, |scope_state| {
+            scope_state.sessions.borrow().rows_generation
+        })
+    }
+
+    pub(crate) fn loaded_directories(&self, scope: &ServerScope) -> Vec<String> {
+        let mut out = Vec::new();
+        let Some(scope_state) = self.scopes.get(scope) else {
+            return out;
+        };
+        let store = scope_state.sessions.borrow();
+        for load in store.entries.values() {
+            let Some(rows) = load.rows() else {
+                continue;
+            };
+            for row in rows.iter() {
+                out.push(row.directory.clone());
+            }
+        }
+        out
+    }
+}
+
+/// Whether any visible workspace row of the active scope is expanded. Used by the adapter stamp so
+/// collapsed-only sidebars do not hash or subscribe to session sources.
+pub fn has_expanded_rows(host: &dyn WorkspaceRegistryHost) -> bool {
+    let scope = host.active_scope();
+    let platform = host.host_platform();
+    let Some(doc) = host.registry().get(&scope) else {
+        return false;
+    };
+    doc.visible().into_iter().any(|entry| {
+        let key = directory_key(&entry.directory, platform);
+        !key.is_empty() && doc.expanded(&key)
+    })
+}
+
+/// Whether any expanded visible row currently renders at least one cached session (and therefore
+/// relative-time text). Read-only: never calls a host session query.
+pub fn has_visible_time_rows(host: &dyn WorkspaceRegistryHost) -> bool {
+    let scope = host.active_scope();
+    let platform = host.host_platform();
+    let Some(doc) = host.registry().get(&scope) else {
+        return false;
+    };
+    for entry in doc.visible() {
+        let key = directory_key(&entry.directory, platform);
+        if !key.is_empty()
+            && doc.expanded(&key)
+            && !host.registry().sessions_for(&scope, &key).is_empty()
+        {
+            return true;
+        }
+    }
+    false
 }
