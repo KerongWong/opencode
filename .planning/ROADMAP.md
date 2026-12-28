@@ -68,7 +68,8 @@ This milestone delivers the current round of the **Custom sidebar** workspace re
   2. Each row displays at most one primary status from the official read-only status projection with strict priority `failed > approval > input > working > unread > idle`; failed does not require unread; permission approval maps to `approval`, user-input interactions map to `input`; unread shows the single success completion check (✓) shared with completed-unread and disappears to idle after read/open; working ring overrides the checkmark and becomes the check after finish; muted sessions follow official mute semantics; icons/semantic colors follow STAT-02 and remain clear in light/dark/high-contrast/reduced-motion; status reflects in real time on visible rows (STAT-01..04, REQ-session-status-icons).
   3. Event refresh is incremental: `session.created` matches visible rows by directory; archive/unarchive/delete/rename refresh only related rows via `sessionID → rowKey`; unmatched pure-ID events are ignored without global rescan; `session.deleted` removes row session before refresh; activity events coalesce per microtask/batch and single-flight per row, ignoring `reason == "shutdown"`; reconnect reloads the full table; stale async query responses cannot revive deleted items (UI-03, STAT-04).
   4. Relative time uses four buckets (`<60s` now, `<60m` Nm, `<24h` Nh, else Nd floor with no 7-day week/month/year extension); exact boundaries 59/60s, 3599/3600s, 86399/86400s fall into the next bucket; future timestamps clamp to now and never show negative; copy is i18n-localized with tabular-nums ~11px muted text; the shared minute clock/quantized buckets avoid per-row timers and global second refresh for plain text, while working rings use the existing animation pipeline and global frame throttle; collapsed/hidden views consume no extra polling (STAT-05, STAT-06, REQ-session-relative-time).
-**Plans**: TBD
+**Plans**: 1/1 plans executed
+- [x] 04-01-PLAN.md
 **UI hint**: yes
 
 ### Phase 5: Retained-Scope Acceptance & HIST Regression
@@ -102,5 +103,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
 | 1. Feature Crate Foundation & Registry Model | 1/1 | Complete    | 2026-12-27 |
 | 2. Custom Sidebar Layout Mode & Navigation Surface | 1/1 | Complete    | 2026-12-27 |
 | 3. Registry Sidebar Interactions & Persistence | 1/1 | Complete    | 2026-12-27 |
-| 4. Session Projection, Status & Relative Time | 0/TBD | Not started | - |
+| 4. Session Projection, Status & Relative Time | 1/1 | In Progress | - |
 | 5. Retained-Scope Acceptance & HIST Regression | 0/TBD | Not started | - |

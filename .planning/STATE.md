@@ -1,19 +1,19 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 3
-current_phase_name: Registry Sidebar Interactions & Persistence
-status: executing
-stopped_at: Phase 4 context gathered; Phase 3 real-host verification deferred (human_needed)
-last_updated: "2026-12-27T10:35:43.999Z"
-last_activity: 2026-12-27
-last_activity_desc: Phase 3 plan 01 complete; real-host gate pending
-state_head: a42a332474602d46c7d84354c886ebf2ed82005b
+current_phase: 04
+current_phase_name: Session Projection, Status & Relative Time
+status: verifying
+stopped_at: Completed 04-01-PLAN.md
+last_updated: "2026-12-28T04:30:41.752Z"
+last_activity: 2026-12-28
+last_activity_desc: Phase 04 execution started
+state_head: df2ffc21e636cd323891cea2cd9244b8af11824e
 progress:
   total_phases: 5
   completed_phases: 3
-  total_plans: 3
-  completed_plans: 3
+  total_plans: 5
+  completed_plans: 4
 milestone_name: Custom Sidebar Core
 ---
 
@@ -24,14 +24,14 @@ milestone_name: Custom Sidebar Core
 See: .planning/PROJECT.md (updated 2026-12-27)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Phase 3: Registry Sidebar Interactions & Persistence
+**Current focus:** Phase 04 — Session Projection, Status & Relative Time
 
 ## Current Position
 
-Phase: 3 (Registry Sidebar Interactions & Persistence) — PLAN 1/1 COMPLETE
-Plan: 1/1 complete (03-01)
-Status: Plan complete — awaiting phase verification and attended real-host gate
-Last activity: 2026-12-27 — Phase 3 plan 01 complete (real-host gate pending/blocked)
+Phase: 04 (Session Projection, Status & Relative Time) — EXECUTING
+Plan: 1 of 1
+Status: Phase complete — ready for verification
+Last activity: 2026-12-28 — Phase 04 execution started
 
 ## Performance Metrics
 
@@ -60,6 +60,7 @@ Last activity: 2026-12-27 — Phase 3 plan 01 complete (real-host gate pending/b
 | Phase 01 P01 | 10 min | 3 tasks | 3 files |
 | Phase 02 P01 | 19 min | 3 tasks | 6 files |
 | Phase 03 P01 | 17 min | 3 tasks | 7 files |
+| Phase 04 P01 | 25 min | 3 tasks | 14 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,12 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Phase 02]: Registry stamp includes active-scope scroller gutter; open-tab snapshot filters closing tabs and projects loaded session titles for rune.session.untitled fallback; registry-list-content wraps every list branch including both-empty; adapter boundaries documented as Phase 4 follow-ups.
 - [Phase 02]: Phase 2 evidence is headless Story/fixture observation + code audit + build/check/guardrails only; no real-host persistence/restart/scope-isolation claim and no automated tests added.
 - [Phase 03]: Closed G1-G8 in the feature crate/adapter with StateSlots menu state, mount-scoped scroll restore/BootedDirty retention, explicit dialog return_focus/no-focus closes, status a11y hiding, normalized path fallback, and guarded quick-new/more; evidence classes recorded separately in 03-REAL-HOST-GATE.md and 03-01-SUMMARY.md.
+- [Phase 04]: Adapter projects official read-only status candidates (separate permission/form, family busy/working job/run_expected, raw outcome failed independent of unread, unread/manual/muted masking) from the loaded official session snapshot including closed-project sessions; feature resolves strict STAT priority.
+- [Phase 04]: Feature session store is per-scope/per-directory with explicit RowLoad Unloaded/Requested/Loaded state, bounded caches/index/tombstones, dirty coalescing, and scope/generation/server/epoch/attempt guards; render only reads cache and poll flushes one host snapshot per batch.
+- [Phase 04]: Event/reconnect hooks are notification-only from official react/incoming; raw event mapping and shutdown-interrupt filtering stay in adapter while matching/coalescing/tombstone/reconnect rules live in feature.
+- [Phase 04]: Registry stamp hashes session sources only while expanded rows exist and minute clock only while cached session/time rows render; view reads now_minute_ms once per build only for non-empty expanded rows.
+- [Phase 04]: Working ring uses static ring on reduced_motion or settled_software; relative time uses Direction::Auto and append_control_description(age) with existing en/zh keys.
+- [Phase 04]: Status & time Story observations use neutral fixtures and are model/Story evidence only (persists false); real-host/visual/live items remain pending/blocked.
 
 ### Pending Todos
 
@@ -102,6 +109,6 @@ Items acknowledged and deferred for this round:
 
 ## Session Continuity
 
-Last session: 2026-12-27T10:35:42.314Z
-Stopped at: Phase 4 context gathered; Phase 3 real-host verification deferred (human_needed)
-Resume file: .planning/phases/04-session-projection-status-relative-time/04-CONTEXT.md
+Last session: 2026-12-28T04:30:14.603Z
+Stopped at: Completed 04-01-PLAN.md
+Resume file: None
