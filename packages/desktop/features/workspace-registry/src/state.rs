@@ -61,6 +61,9 @@ pub(crate) struct ScopeState {
     pub(crate) sessions: RefCell<SessionStore>,
     pub(crate) spelling_checked: Cell<bool>,
     pub(crate) spelling_stamp: Cell<Option<u64>>,
+    pub(crate) focus_restore: SessionFocusRestore,
+    pub(crate) focus_clock: f64,
+    pub(crate) focus_user_input: bool,
 }
 
 impl ScopeState {
@@ -80,6 +83,9 @@ impl ScopeState {
             sessions: RefCell::new(SessionStore::default()),
             spelling_checked: Cell::new(false),
             spelling_stamp: Cell::new(None),
+            focus_restore: SessionFocusRestore::Idle,
+            focus_clock: 0.0,
+            focus_user_input: false,
         }
     }
 
@@ -131,6 +137,243 @@ pub(crate) struct PendingPickEntry {
     pub(crate) scope: ServerScope,
     pub(crate) generation: u64,
     pub(crate) done: PendingPick,
+}
+
+/// Bounded window (logical seconds from `poll`'s `now`) for restoring focus after a focused
+/// session row disappears; the first ask is immediate and follow-ups use keyed wakes.
+pub(crate) const SESSION_FOCUS_WINDOW_SECS: f64 = 1.5;
+const SESSION_FOCUS_PROMPT_GRACE_SECS: f64 = 0.6;
+const SESSION_FOCUS_MAX_ASKS: u8 = 4;
+const FOCUS_EPS: f64 = 1e-6;
+
+/// Feature-local focus tracking and restoration for a focused session row that disappears.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum SessionFocusRestore {
+    #[default]
+    Idle,
+    Tracking { dir_key: String, row_elem_key: String },
+    PendingRestore { dir_key: String, row_elem_key: String, started_at: f64, last_asked_at: f64, asks: u8 },
+}
+
+pub(crate) struct FocusFrame<'a> {
+    pub(crate) now: f64,
+    pub(crate) dialog_closed: bool,
+    pub(crate) menu_closed: bool,
+    pub(crate) user_input: bool,
+    pub(crate) focused: Option<&'a str>,
+    pub(crate) focus_in_sidebar: bool,
+    pub(crate) focused_row: Option<(&'a str, &'a str)>,
+    pub(crate) visible_keys: &'a [String],
+}
+
+pub(crate) enum SessionFocusEvent<'a> {
+    Poll { frame: FocusFrame<'a>, tracked_present: bool },
+    RowLost { frame: FocusFrame<'a>, dir_key: &'a str, row_elem_key: &'a str, row_still_rendered: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum WakeDirective {
+    Keep,
+    At(f64),
+    Cancel,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SessionFocusEffect {
+    None,
+    Transition { focus: Option<String>, wake: WakeDirective },
+}
+
+pub(crate) fn session_focus_step(state: &mut SessionFocusRestore, event: SessionFocusEvent<'_>) -> SessionFocusEffect {
+    let current = std::mem::take(state);
+    let (next, effect) = match event {
+        SessionFocusEvent::Poll { frame, tracked_present } => poll_transition(current, frame, tracked_present),
+        SessionFocusEvent::RowLost { frame, dir_key, row_elem_key, row_still_rendered } => {
+            row_lost_transition(current, frame, dir_key, row_elem_key, row_still_rendered)
+        }
+    };
+    *state = next;
+    effect
+}
+
+fn restored_target(dir_key: &str, visible_keys: &[String]) -> String {
+    // Owning visible workspace header, else next/fallback (first) visible header, else empty Add.
+    if !dir_key.is_empty() && visible_keys.iter().any(|key| key == dir_key) {
+        return crate::view::workspace_header_key(dir_key);
+    }
+    visible_keys
+        .first()
+        .map(|key| crate::view::workspace_header_key(key))
+        .unwrap_or_else(|| "registry-add-folder-empty".to_owned())
+}
+
+fn next_check_at(started_at: f64, asks: u8) -> f64 {
+    started_at + match asks { 0 | 1 => 0.12, 2 => 0.35, 3 => 0.80, _ => SESSION_FOCUS_WINDOW_SECS }
+}
+
+/// Framework/official relocation positions a pending restore may override: initial `None`,
+/// registry row fallback inside the sidebar, and bounded early `prompt` focus after tab switch.
+fn passive_position(focused: Option<&str>, focus_in_sidebar: bool, elapsed: f64) -> bool {
+    match focused {
+        None => true,
+        Some("prompt") => elapsed <= SESSION_FOCUS_PROMPT_GRACE_SECS + FOCUS_EPS,
+        Some(key) if focus_in_sidebar && (key.starts_with("registry-row-") || key == "registry-add-folder-row") => true,
+        Some(_) => false,
+    }
+}
+
+fn cancel_to_idle(current: SessionFocusRestore) -> (SessionFocusRestore, SessionFocusEffect) {
+    match current {
+        SessionFocusRestore::Idle => (SessionFocusRestore::Idle, SessionFocusEffect::None),
+        SessionFocusRestore::PendingRestore { .. } => cancel_pending(),
+        SessionFocusRestore::Tracking { .. } => idle_keep(),
+    }
+}
+
+fn idle_keep() -> (SessionFocusRestore, SessionFocusEffect) {
+    (SessionFocusRestore::Idle, SessionFocusEffect::Transition { focus: None, wake: WakeDirective::Keep })
+}
+
+fn cancel_pending() -> (SessionFocusRestore, SessionFocusEffect) {
+    (SessionFocusRestore::Idle, SessionFocusEffect::Transition { focus: None, wake: WakeDirective::Cancel })
+}
+
+fn arm_pending(
+    dir_key: String,
+    row_elem_key: String,
+    frame: FocusFrame<'_>,
+    honor_input: bool,
+) -> (SessionFocusRestore, SessionFocusEffect) {
+    if honor_input && frame.user_input {
+        return idle_keep();
+    }
+    let target = restored_target(&dir_key, frame.visible_keys);
+    if frame.focused == Some(target.as_str()) || !passive_position(frame.focused, frame.focus_in_sidebar, 0.0) {
+        return idle_keep();
+    }
+    let now = frame.now;
+    (
+        SessionFocusRestore::PendingRestore { dir_key, row_elem_key, started_at: now, last_asked_at: now, asks: 1 },
+        SessionFocusEffect::Transition { focus: Some(target), wake: WakeDirective::At(next_check_at(now, 1)) },
+    )
+}
+
+fn pending_poll(
+    dir_key: String,
+    row_elem_key: String,
+    started_at: f64,
+    last_asked_at: f64,
+    asks: u8,
+    frame: FocusFrame<'_>,
+) -> (SessionFocusRestore, SessionFocusEffect) {
+    let elapsed = frame.now - started_at;
+    if !elapsed.is_finite() || elapsed + FOCUS_EPS >= SESSION_FOCUS_WINDOW_SECS {
+        return cancel_pending();
+    }
+    let target = restored_target(&dir_key, frame.visible_keys);
+    if frame.focused == Some(target.as_str()) {
+        return cancel_pending();
+    }
+    if frame.user_input || !passive_position(frame.focused, frame.focus_in_sidebar, elapsed) {
+        return cancel_pending();
+    }
+    let due = next_check_at(started_at, asks);
+    if frame.now <= last_asked_at || frame.now + FOCUS_EPS < due {
+        return (
+            SessionFocusRestore::PendingRestore { dir_key, row_elem_key, started_at, last_asked_at, asks },
+            SessionFocusEffect::None,
+        );
+    }
+    if asks >= SESSION_FOCUS_MAX_ASKS {
+        return cancel_pending();
+    }
+    let next_asks = asks + 1;
+    (
+        SessionFocusRestore::PendingRestore {
+            dir_key,
+            row_elem_key,
+            started_at,
+            last_asked_at: frame.now,
+            asks: next_asks,
+        },
+        SessionFocusEffect::Transition {
+            focus: Some(target),
+            wake: WakeDirective::At(next_check_at(started_at, next_asks)),
+        },
+    )
+}
+
+fn poll_transition(
+    current: SessionFocusRestore,
+    frame: FocusFrame<'_>,
+    tracked_present: bool,
+) -> (SessionFocusRestore, SessionFocusEffect) {
+    if !frame.dialog_closed || !frame.menu_closed {
+        return cancel_to_idle(current);
+    }
+    match current {
+        SessionFocusRestore::Idle => match frame.focused_row {
+            Some((dir, row)) => (
+                SessionFocusRestore::Tracking { dir_key: dir.to_owned(), row_elem_key: row.to_owned() },
+                SessionFocusEffect::Transition { focus: None, wake: WakeDirective::Keep },
+            ),
+            None => (SessionFocusRestore::Idle, SessionFocusEffect::None),
+        },
+        SessionFocusRestore::Tracking { dir_key, row_elem_key } => {
+            if !tracked_present {
+                return arm_pending(dir_key, row_elem_key, frame, true);
+            }
+            match frame.focused_row {
+                Some((dir, row)) if dir == dir_key && row == row_elem_key => (
+                    SessionFocusRestore::Tracking { dir_key, row_elem_key },
+                    SessionFocusEffect::None,
+                ),
+                Some((dir, row)) => (
+                    SessionFocusRestore::Tracking { dir_key: dir.to_owned(), row_elem_key: row.to_owned() },
+                    SessionFocusEffect::Transition { focus: None, wake: WakeDirective::Keep },
+                ),
+                None => cancel_to_idle(SessionFocusRestore::Tracking { dir_key, row_elem_key }),
+            }
+        }
+        SessionFocusRestore::PendingRestore { dir_key, row_elem_key, started_at, last_asked_at, asks } => {
+            pending_poll(dir_key, row_elem_key, started_at, last_asked_at, asks, frame)
+        }
+    }
+}
+
+fn row_lost_transition(
+    current: SessionFocusRestore,
+    frame: FocusFrame<'_>,
+    dir_key: &str,
+    row_elem_key: &str,
+    row_still_rendered: bool,
+) -> (SessionFocusRestore, SessionFocusEffect) {
+    if !frame.dialog_closed || !frame.menu_closed {
+        return cancel_to_idle(current);
+    }
+    if row_still_rendered {
+        if let Some((dir, row)) = frame.focused_row {
+            let next = SessionFocusRestore::Tracking { dir_key: dir.to_owned(), row_elem_key: row.to_owned() };
+            if next == current {
+                return (current, SessionFocusEffect::None);
+            }
+            return (next, SessionFocusEffect::Transition { focus: None, wake: WakeDirective::Keep });
+        }
+        return cancel_to_idle(current);
+    }
+    match current {
+        SessionFocusRestore::Tracking { dir_key: tracked_dir, row_elem_key: tracked_row } => {
+            if tracked_row == row_elem_key && tracked_dir == dir_key {
+                arm_pending(dir_key.to_owned(), row_elem_key.to_owned(), frame, false)
+            } else {
+                (SessionFocusRestore::Tracking { dir_key: tracked_dir, row_elem_key: tracked_row }, SessionFocusEffect::None)
+            }
+        }
+        SessionFocusRestore::Idle => arm_pending(dir_key.to_owned(), row_elem_key.to_owned(), frame, false),
+        SessionFocusRestore::PendingRestore { dir_key, row_elem_key, started_at, last_asked_at, asks } => {
+            pending_poll(dir_key, row_elem_key, started_at, last_asked_at, asks, frame)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

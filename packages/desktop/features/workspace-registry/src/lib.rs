@@ -43,7 +43,9 @@ use serde_json::Value;
 
 use crate::actions::{bump_generation, close_dialog_without_focus, sync_spelling};
 use crate::host::STORAGE_NAMESPACE;
-use crate::state::{DialogState, DragEvent, DragState, MenuState, Phase, ScopeState, drag_step};
+use crate::state::{
+    DialogState, DragEvent, DragState, MenuState, Phase, ScopeState, SessionFocusRestore, drag_step,
+};
 
 pub const RENAME_OVERLAY_ID: &str = "dialog.workspace_registry.rename";
 pub const REMOVE_OVERLAY_ID: &str = "dialog.workspace_registry.remove";
@@ -334,12 +336,23 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bo
         state.scroll_sink.borrow_mut().take();
         changed = true;
     }
+    let mut focus_reset = false;
     for scope_state in state.scopes.values_mut() {
+        if !matches!(scope_state.focus_restore, SessionFocusRestore::Idle) {
+            scope_state.focus_restore = SessionFocusRestore::Idle;
+            focus_reset = true;
+        }
+        scope_state.focus_clock = 0.0;
+        scope_state.focus_user_input = false;
         let mut store = scope_state.sessions.borrow_mut();
         if !store.is_empty() {
             store.clear();
             changed = true;
         }
+    }
+    if focus_reset {
+        tx.cancel_wake(crate::row_view::SESSION_FOCUS_WAKE_KEY);
+        changed = true;
     }
     changed
 }
@@ -358,7 +371,7 @@ fn prune_pending_picks(state: &mut State, active_scope: &ServerScope) -> bool {
 /// Per-frame coordination: hydration gate, spelling adoption, folder-picker completions and
 /// coalesced scroll persistence. Also closes dialogs/drag state on a server switch, and closes
 /// every Registry artifact when the layout leaves Registry mode (no state reads/writes while off).
-pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> bool {
+pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool {
     if !host.registry_enabled() {
         if !host.registry().mode_enabled {
             return false;
@@ -403,6 +416,18 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> boo
         if scroll_stale {
             host.registry().scroll_sink.borrow_mut().take();
         }
+        let mut focus_reset = false;
+        for scope_state in host.registry_mut().scopes.values_mut() {
+            if !matches!(scope_state.focus_restore, SessionFocusRestore::Idle) {
+                scope_state.focus_restore = SessionFocusRestore::Idle;
+                focus_reset = true;
+            }
+            scope_state.focus_clock = 0.0;
+            scope_state.focus_user_input = false;
+        }
+        if focus_reset {
+            tx.cancel_wake(crate::row_view::SESSION_FOCUS_WAKE_KEY);
+        }
         changed = true;
     }
     changed |= hydrate_scope(host, &active_scope);
@@ -418,7 +443,7 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, _now: f64, tx: &mut Tx) -> boo
     if matches!(host.registry().drag, DragState::Dropped { .. }) {
         let _ = drag_step(&mut host.registry_mut().drag, DragEvent::Flush);
     }
-    changed |= crate::row_view::restore_focus(host, tx);
+    changed |= crate::row_view::poll_focus_restore(host, now, tx);
     changed
 }
 
@@ -429,21 +454,13 @@ pub fn prepare(host: &mut dyn WorkspaceRegistryHost) -> bool {
     poll(host, 0.0, &mut tx)
 }
 
-/// Official UID order for NavSurface::Registry: visible open tabs first, then each rendered
-/// workspace's session UIDs. Each official UID appears at most once (first visible position wins;
-/// the duplicate workspace session row remains a focusable custom row only).
+/// Official UID order for NavSurface::Registry: each rendered workspace's session UIDs in tree
+/// order. Each official UID appears at most once.
 pub fn nav_order(host: &dyn WorkspaceRegistryHost) -> Vec<String> {
-    let server = host.active_server();
     let scope = host.active_scope();
     let platform = host.host_platform();
     let mut order = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    let tabs = host.open_tabs_snapshot();
-    for tab in tabs.iter().filter(|tab| tab.server == server) {
-        if seen.insert(tab.tab_id.clone()) {
-            order.push(tab.tab_id.clone());
-        }
-    }
     let Some(doc) = host.registry().get(&scope) else {
         return order;
     };
@@ -492,19 +509,10 @@ pub fn unread_uids(host: &dyn WorkspaceRegistryHost) -> HashSet<String> {
     unread
 }
 
-/// Scrolls the visible strip or workspace-session row for official UID `uid` into view.
+/// Scrolls the visible workspace-session row for official UID `uid` into view.
 pub fn reveal_uid(host: &dyn WorkspaceRegistryHost, uid: &str, tx: &mut Tx) -> bool {
     let scope = host.active_scope();
-    let server = host.active_server();
     let platform = host.host_platform();
-    let tabs = host.open_tabs_snapshot();
-    if tabs.iter().any(|tab| tab.server == server && tab.tab_id == uid) {
-        tx.scroll_into_view_in(
-            view::scroll_key(&scope),
-            format!("registry-row-open-tab:{uid}"),
-        );
-        return true;
-    }
     let Some(doc) = host.registry().get(&scope) else {
         return false;
     };

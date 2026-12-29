@@ -1,6 +1,6 @@
-//! Custom sidebar list, open-tabs strip, workspace/session rows, keyboard navigation and drag
-//! reorder. The sidebar chrome and top actions stay official; this module only replaces the list
-//! area below them.
+//! Custom sidebar workspace/session rows, keyboard navigation and drag reorder. The sidebar chrome
+//! and top actions stay official; this module only replaces the list area below them with the
+//! registered workspace tree (no flat open-tabs strip).
 
 use std::rc::Rc;
 
@@ -14,7 +14,7 @@ use rune::{Drag, El, Key, KeyEvent, Mods, Phase, PointerPress, ScrollPos, TextSt
 use rune_kit::ButtonVariant;
 use rune_theme_opencode::icons as ic;
 
-use crate::host::{OpenTabInfo, OpenTabKind, WorkspaceRegistryHost};
+use crate::host::{OpenTabInfo, WorkspaceRegistryHost};
 use crate::{add_folder, open_draft_for, open_workspace_menu, reorder_for, set_expanded_for};
 use crate::model::WorkspaceRegistry;
 use crate::path::{default_title, directory_key};
@@ -67,9 +67,6 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
     let mut now: Option<i64> = None;
 
     let mut content = col().key("registry-list-content").w_full().gap(ROW_GAP).pb(10.0);
-    if !tabs.is_empty() {
-        content = content.child(open_tabs_strip::<H>(s, p, &tabs));
-    }
     if visible.is_empty() {
         content = content.child(empty_state::<H>(s, p));
     } else {
@@ -245,86 +242,6 @@ fn add_folder_row<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
                 .truncate_fade(),
         )
         .mt(6.0)
-}
-
-fn open_tabs_strip<H: WorkspaceRegistryHost + 'static>(
-    _s: &H,
-    p: &Pal,
-    tabs: &[OpenTabInfo],
-) -> El {
-    let heading = row()
-        .key("registry-open-tabs-heading")
-        .w_full()
-        .h(20.0)
-        .px(8.0)
-        .center_y()
-        .child(
-            text(t!("rune.registry.openTabs"))
-                .font(TextStyle::new(11.0, 530.0).lh(16.0).tracking(0.05))
-                .color(p.faint),
-        );
-    let mut strip = col().key("registry-open-tabs").w_full().gap(ROW_GAP).child(heading);
-    for tab in tabs {
-        let row_key = format!("open-tab:{}", tab.tab_id);
-        let elem_key = row_elem_key(&row_key);
-        let fallback = match tab.kind {
-            OpenTabKind::Draft => t!("command.session.new"),
-            OpenTabKind::Session => t!("rune.session.untitled"),
-        };
-        let title = single_line_title(&tab.title, fallback).into_owned();
-        let tab_id = tab.tab_id.clone();
-        let tab_id_key = tab_id.clone();
-        let focus_key = row_key.clone();
-        let glyph = match tab.kind {
-            OpenTabKind::Draft => &ic::EDIT,
-            OpenTabKind::Session => &ic::COMMENT,
-        };
-        let active = tab.active;
-        let tab_row = row()
-            .key(elem_key)
-            .role("button")
-            .label(title.clone())
-            .focusable(true)
-            .press_on_return()
-            .w_full()
-            .h(ROW_H)
-            .px(8.0)
-            .gap(8.0)
-            .center_y()
-            .radius(6.0)
-            .focus_inset(p)
-            .hover_group_focus()
-            .fill(if active { p.pressed } else { rune::Color::TRANSPARENT })
-            .hover(if active { p.pressed } else { p.hover })
-            .press(p.pressed)
-            .on_press(move |s: &mut H, tx: &mut Tx| {
-                if take_drag_press(s, &focus_key) {
-                    return;
-                }
-                s.focus_open_tab(&tab_id, tx);
-            })
-            .on_key(move |s: &mut H, ev: &KeyEvent, tx: &mut Tx| {
-                on_row_key(s, ev, tx, &row_key_moved(&tab_id_key))
-            })
-            .child(icon(glyph, 14.0).color(if active { p.icon } else { p.icon_muted }))
-            .child(
-                text(title)
-                    .font(opencode_ui::style::UI)
-                    .color(if active { p.text } else { p.muted })
-                    .group_color(p.text)
-                    .grow(1.0)
-                    .shrink()
-                    .min_w(0.0)
-                    .dir(rune::Direction::Auto)
-                    .truncate_fade(),
-            );
-        strip = strip.child(tab_row);
-    }
-    strip.child(el().key("registry-open-tabs-rule").w_full().h(0.5).my(4.0).fill(p.border_muted))
-}
-
-fn row_key_moved(tab_id: &str) -> String {
-    format!("open-tab:{tab_id}")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -510,16 +427,8 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
 
 fn focus_order<H: WorkspaceRegistryHost>(s: &H) -> Vec<String> {
     let scope = s.active_scope();
-    let server = s.active_server();
     let platform = s.host_platform();
     let mut out = Vec::new();
-    for tab in s
-        .open_tabs_snapshot()
-        .into_iter()
-        .filter(|tab| tab.server == server)
-    {
-        out.push(format!("open-tab:{}", tab.tab_id));
-    }
     let Some(doc) = s.registry().get(&scope) else {
         return out;
     };
