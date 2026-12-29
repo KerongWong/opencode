@@ -73,7 +73,8 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Planning]: CR-01 — D2–D5 deferrals govern this round; `@` short paths (MENT-01..08/A8), add-after-auto-open (UI-06/A10), session waterline (UI-05/A11), directory availability probe (REG-10/A11) are deferred/v2, not mapped to current phases.
 - [Planning]: CR-02 — waterline attention-lift boundary uses requirement-v2 `index < 50` (applies when deferred UI-05 is restored).
 - [Planning]: CR-03 — copy/undo uses HIST-01..05 regression-verify-only semantics over existing official capability; no reimplementation.
-- [Planning]: A-1 Open tabs strip is an approved contract exception revising REG-05/UI-01 empty state; P1/D6 hydration gate and P2/D7 official read-only status projection approved.
+- [Planning]: A-1 Open tabs strip was an approved contract exception revising REG-05/UI-01 empty state; **superseded by quick task 261229-w80** which removed the strip from the custom sidebar. P1/D6 hydration gate and P2/D7 official read-only status projection approved.
+- [Quick 261229-w80]: Removed the A-1 "Open tabs / 已打开标签" flat strip from the custom sidebar after live visual review showed it displaced the workspace-grouped tree; custom list now renders only registered workspaces and nested sessions, with empty state + Add local folder directly visible. Rebuilt isolated local Windows installer (`1be5c9fe...`), uncommitted.
 - [Planning]: Approach B phases = Phase 1 Slice 0, Phase 2 Slice 1 layout/nav shell, Phase 3 Slice 1 sidebar+persistence+early real-host gate, Phase 4 Slice 2 core, Phase 5 Slice 4 acceptance/HIST/evidence.
 - [Phase 01]: Accepted A1: platform-aware decode normalizes accepted entry.directory spelling immediately per REG-01 while preserving D-05 first-valid-wins and D-03 tolerant recovery.
 - [Phase 01]: Found actions.rs::set_scroll_top reports changed=false while changing scrollTop; not fixed because actions.rs is outside Phase 1 planned files; flagged for Phase 3/real-host persistence gate.
@@ -97,6 +98,12 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 
 - None blocking for Phase 5 planning/execution. Carried real-host limitations (non-blocking, record honestly as pending/blocked in Phase 5): Windows/wasm `HostPlatform` Linux-fallback path-registration limitation; attended manual visual/theme/RTL/dialog/Toast/rapid-stress acceptance; `BootedDirty` early-edit-before-Ready (code-audit/Story only); IN-03 late-content-growth auto-retry (saved offset preserved, no auto retry observed).
 - Phase 04 code review advisory findings open (non-blocking): WR-01/WR-02/WR-03 (04-01), WR-04 (poll_focus_restore per-poll `registry_mut()` invalidates sidebar region cache each tick), WR-05/WR-06 (04-02), IN-01/IN-02/IN-04; see `04-REVIEW-DISPOSITION.md`.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Status | Directory |
+|---|-------------|------|--------|--------|-----------|
+| 261229-w80 | Remove A-1 open-tabs strip from custom sidebar; restore workspace-grouped tree matching requirement.md and reference images | 2026-12-29 | — | complete | [261229-w80-remove-a-1-open-tabs-strip-from-custom-s](./quick/261229-w80-remove-a-1-open-tabs-strip-from-custom-s/) |
 
 ## Deferred Items
 

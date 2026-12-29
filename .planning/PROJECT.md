@@ -61,7 +61,7 @@ Workspace identity is the local directory: every explicitly registered directory
 
 - **Governing design:** `docs/designs/workspace-registry-v2-staged-implementation.md` (Approach B staged slices; D2–D5 deferrals; P1/D6 hydration gate; P2/D7 official read-only status projection; approved exception A-1 Open tabs strip). Behavior baseline: `docs/changes/20261225-workspace-registry-v2-remake/requirement-v2.md`.
 - **Current branch baseline:** `workspace-registry-v2` now implements milestone v1.0 (shipped 2026-12-29): isolated feature crate, default-off layout mode, Registry sidebar interactions/persistence, Phase 4 session projection/status/time, and Phase 5 acceptance/HIST regression evidence. All five phase VERIFICATION reports passed; milestone audit status `tech_debt` with no blockers. Historical `docs/changes/20261223-workspace-registry-v2-remake/` phase docs, the old Electron `workspace-registry` branch, and `../deepseek-harness` remain references only.
-- **Relevant explicit contract revision:** A-1 Open tabs strip — compact strip at the top of the Registry list area, shown only when the current active server has open tabs (all open drafts including blank/contentful, and all open saved session tabs, in official rendered order with active highlight); visible regardless of workspace collapsed/removed/unregistered state; revises REG-05/UI-01 empty-state behavior; activates via official tab/open flow without creating a server session, writing official projects, or mutating Registry order/collapse/title.
+- **Relevant explicit contract revision (superseded):** A-1 Open tabs strip — was a compact strip at the top of the Registry list area; it displaced the workspace tree on an empty registry and did not match `requirement.md`/reference images. Quick task `261229-w80` (2026-12-29) removed it from the custom sidebar; the custom list now renders only the registered workspace → session tree (empty state + `Add local folder` directly visible).
 - **Real-host persistence baseline:** isolated `RUNE_DIRS_ROOT` scratch root with neutral directories; native database `<data>/opencode.sqlite`, `state` table primary key `(name, key)`; Registry namespace `name='opencode.global.dat'`, local key `workspace-registry.v1`, non-local key `'<scope>' || char(0) || 'workspace-registry.v1'`; Web key `opencode.global.dat:<key>`. Write-behind coalesces ~2 s; native must exit completely to flush, Web flushes on `pagehide`/`visibilitychange`; no-change checks compare `updated_at`/`value` after the previous write settles. Scroll acceptance requires enough neutral temp directories to make the list actually scroll.
 - **Evidence discipline:** three evidence classes — model/Story evidence (`Workspaces/Registry` fixture in-memory), build/check evidence (`cargo build -p opencode-desktop`, feature clippy, `pwsh scripts/web.ps1 -Check`, `pwsh scripts/guardrails.ps1`), real-host evidence (native SQLite exit/restart, Web localStorage reload, real local + distinct non-local server scope). Never upgrade one class into another; Story/build results must not fill real-host observation records.
 - **Known limitations (v1):** no `fs.realpath`; symlink aliases, Windows 8.3 short names, and case-insensitive filesystem aliases may register as two rows — document, do not silently merge.
@@ -71,7 +71,8 @@ Workspace identity is the local directory: every explicitly registered directory
 
 - **Milestone v1.0 Custom Sidebar Core shipped 2026-12-29** (5 phases, 6 plans, 14 tasks); archives under `.planning/milestones/v1.0-*` and `.planning/MILESTONES.md`.
 - All five phase VERIFICATION reports passed; milestone audit status `tech_debt` (no critical blockers; documented advisories/deferred items in `.planning/v1.0-MILESTONE-AUDIT.md`).
-- Working tree retains uncommitted 04-02 source changes (`state.rs`/`lib.rs`/`row_view.rs`) and planning/evidence artifacts; no git commits/tags were created.
+- Working tree retains uncommitted 04-02 source changes (`state.rs`/`lib.rs`/`row_view.rs`), quick task 261229-w80 changes (`view.rs`/`lib.rs`), and planning/evidence artifacts; no git commits/tags were created.
+- Quick task `261229-w80` (2026-12-29): removed the A-1 open-tabs strip and its focus/nav entries; rebuilt the isolated local Windows installer (`packages/desktop/dist/windows-local/OpenCode-Rune-2.6.7-windows-x64-setup.exe`, SHA-256 `1be5c9fe8c200aa2c94a3d7783ea7ab46797b05ef93c0c90b0232d99c84053ec`).
 - Open tech debt/advisories: 04 review WR-01..WR-06/IN-01/IN-02/IN-04; manual real-host items pending (Web Windows/wasm path limitation, attended browser/visual/HIST live flows, `BootedDirty`, IN-03 late-growth auto-retry).
 
 ## Next Milestone Goals
@@ -96,7 +97,7 @@ Workspace identity is the local directory: every explicitly registered directory
 | CR-01: D2–D5 deferrals govern this round | User-approved conflict resolution; deferred items recorded as v2, not mapped to current phases | ✓ Locked (see `<decisions>`) |
 | CR-02: waterline attention-lift boundary `index < 50` | User-approved requirement-v2 correction over old `index <= 50`; applies when deferred UI-05 is restored | ✓ Locked (see `<decisions>`) |
 | CR-03: HIST-01..05 regression-verify-only | User-approved; official Rune already provides copy/fork/revert/undo — verify and prevent regression, do not reimplement | ✓ Locked (see `<decisions>`) |
-| A-1 Open tabs strip exception | Approved with staged design; keeps open drafts/multi-tabs visible/switchable in custom list; revises REG-05/UI-01 empty state | ✓ Approved |
+| A-1 Open tabs strip exception | Approved with staged design; keeps open drafts/multi-tabs visible/switchable in custom list; revises REG-05/UI-01 empty state | ✓ Superseded by quick task 261229-w80 (removed strip; workspace tree only) |
 | P1 / D6: existing `StoragePort` + explicit per-scope hydration gate | `StoragePort::write_json` returns `()`; no unobservable disk-failure promise | ✓ Approved |
 | P2 / D7: official read-only status projection | Avoids duplicating official status derivation in feature; feature only maps STAT priority/icons/time | ✓ Approved |
 | Evidence classes: model/Story, build/check, real host | Verification discipline from requirement-v2 §6.2 and live baseline; prevents Story/build masquerading as real-host proof | ✓ Delivered v1.0 (documented pending limits) |
@@ -121,4 +122,4 @@ Workspace identity is the local directory: every explicitly registered directory
 
 ---
 
-*Last updated: 2026-12-29 after v1.0 milestone*
+*Last updated: 2026-12-29 after v1.0 milestone and quick task 261229-w80*
