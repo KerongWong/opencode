@@ -21,18 +21,18 @@
     {
       "number": "4",
       "name": "Session Projection, Status & Relative Time",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "5",
       "name": "Retained-Scope Acceptance & HIST Regression",
-      "status": "pending"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 4 of 5 · ready to verify"
+    "command": "/gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2026-12-28T04:30:10.574Z"
+  "updated_at": "2026-12-29T02:20:29.879Z"
 }

@@ -1,42 +1,41 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 04
-current_phase_name: Session Projection, Status & Relative Time
-status: verifying
-stopped_at: Completed 04-01-PLAN.md
-last_updated: "2026-12-28T04:30:41.752Z"
-last_activity: 2026-12-28
-last_activity_desc: Phase 04 execution started
-state_head: df2ffc21e636cd323891cea2cd9244b8af11824e
+status: completed
+stopped_at: Phase 05 complete — all phases complete
+last_updated: "2026-12-29T02:20:29.776Z"
+last_activity: 2026-12-29
+last_activity_desc: Milestone v1.0 completed and archived
+state_head: dae1c7f3ba670f66c669869313d2edcb61e34e1d
 progress:
   total_phases: 5
-  completed_phases: 3
-  total_plans: 5
-  completed_plans: 4
+  completed_phases: 5
+  total_plans: 6
+  completed_plans: 6
 milestone_name: Custom Sidebar Core
+current_phase: 05
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-27)
+See: .planning/PROJECT.md (updated 2026-12-29)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Phase 04 — Session Projection, Status & Relative Time
+**Current focus:** Planning next milestone (v1.0 archived)
 
 ## Current Position
 
-Phase: 04 (Session Projection, Status & Relative Time) — EXECUTING
-Plan: 1 of 1
-Status: Phase complete — ready for verification
-Last activity: 2026-12-28 — Phase 04 execution started
+Phase: Milestone v1.0 complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-29 — Milestone v1.0 completed and archived
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 3
+- Total plans completed: 6
 - Average duration: 15 min
 - Total execution time: 0.6 hours
 
@@ -47,6 +46,8 @@ Last activity: 2026-12-28 — Phase 04 execution started
 | 1 | 1 | - | - |
 | 2 | 1 | - | - |
 | 3 | 1 | 17 min | 17 min |
+| 04 | 2 | - | - |
+| 05 | 1 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: 03-01 (17 min)
@@ -86,14 +87,16 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Phase 04]: Registry stamp hashes session sources only while expanded rows exist and minute clock only while cached session/time rows render; view reads now_minute_ms once per build only for non-empty expanded rows.
 - [Phase 04]: Working ring uses static ring on reduced_motion or settled_software; relative time uses Direction::Auto and append_control_description(age) with existing en/zh keys.
 - [Phase 04]: Status & time Story observations use neutral fixtures and are model/Story evidence only (persists false); real-host/visual/live items remain pending/blocked.
+- [Phase 04-02]: Closed G-04-4 via explicit feature-local `SessionFocusRestore` state machine (Idle/Tracking/PendingRestore), commit-time row-loss tracking, bounded 1.5s logical-clock keyed-wake restoration to owning/fallback visible workspace header or empty Add, with dialog/menu/user-intent/scope/disable guards; real-host verified on uncovered window (synthetic-attendance caveat); all edits left uncommitted (zero git add/commit).
 
 ### Pending Todos
 
-- Complete attended real-host gate (native SQLite exit/restart, served Web localStorage reload, real local + distinct non-local scope) and narrow/theme/RTL visual matrices; see .planning/phases/03-registry-sidebar-interactions-persistence/03-REAL-HOST-GATE.md (all pending/blocked).
+- Complete remaining attended/manual real-host items and record them in Phase 5 acceptance/gate artifacts; see `.planning/phases/03-registry-sidebar-interactions-persistence/03-REAL-HOST-GATE.md` §8 and Phase 4 deferred items.
 
 ### Blockers/Concerns
 
-- Web served real-host gate blocked/pending: missing wasm-bindgen CLI and packages/desktop/target/web bundle; wasm32 target is present in the 1.99.1 toolchain; Windows/wasm HostPlatform fallback risk unverified; no toolchain installed.
+- None blocking for Phase 5 planning/execution. Carried real-host limitations (non-blocking, record honestly as pending/blocked in Phase 5): Windows/wasm `HostPlatform` Linux-fallback path-registration limitation; attended manual visual/theme/RTL/dialog/Toast/rapid-stress acceptance; `BootedDirty` early-edit-before-Ready (code-audit/Story only); IN-03 late-content-growth auto-retry (saved offset preserved, no auto retry observed).
+- Phase 04 code review advisory findings open (non-blocking): WR-01/WR-02/WR-03 (04-01), WR-04 (poll_focus_restore per-poll `registry_mut()` invalidates sidebar region cache each tick), WR-05/WR-06 (04-02), IN-01/IN-02/IN-04; see `04-REVIEW-DISPOSITION.md`.
 
 ## Deferred Items
 
@@ -106,9 +109,20 @@ Items acknowledged and deferred for this round:
 | Session waterline | UI-05 / A11 part; boundary `index < 50` when restored; current round renders loaded sessions up to 50 directly | Deferred (D4 / CR-01) | 2026-12-27 | current round |
 | Directory availability | REG-10 / A11 part (probe + unavailable state); host failure feedback remains | Deferred (D5 / CR-01) | 2026-12-27 | current round |
 | Expanded key maintenance | Orphan `expanded` key cleanup API/UI (locked ADR Deferred, not part of ordinary `remove`) | Deferred (ADR) | 2026-12-27 | current round |
+| debug_sessions | session-list-event-flush-idle | diagnosed | 2026-12-29 | v1.0 |
+| debug_sessions | session-row-focus-fallback-target | root_cause_found | 2026-12-29 | v1.0 |
+| uat_gaps | 04/04-UAT.md | diagnosed | 2026-12-29 | v1.0 |
 
 ## Session Continuity
 
-Last session: 2026-12-28T04:30:14.603Z
-Stopped at: Completed 04-01-PLAN.md
+Last session: 2026-12-28T16:55:11.972Z
+Stopped at: Phase 05 complete — all phases complete
 Resume file: None
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone
+
+## Operator Next Steps
+
+- Start the next milestone with /gsd-new-milestone

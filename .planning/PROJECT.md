@@ -29,17 +29,15 @@ Workspace identity is the local directory: every explicitly registered directory
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ Isolated, buildable feature crate `opencode-feature-workspace-registry` with registry model, directory normalization, tolerant decoding, locked remove no-op semantics, and registered `Workspaces/Registry` Story — v1.0
+- ✓ Default-off "Custom sidebar" layout mode, third settings card, search/persistence, official shell reuse, `NavSurface::Registry` navigation contract, A-1 Open tabs strip, and thin `WorkspaceRegistryHost` adapter — v1.0
+- ✓ Registry sidebar: workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, per-scope storage isolation, and the early real-host persistence gate — v1.0
+- ✓ Session projection (exact-directory root sessions), event refresh, official read-only status projection, status icons, and relative time — v1.0
+- ✓ Retained-scope acceptance, HIST-01..05 regression-only verification over existing official copy/revert, and three-class evidence archive — v1.0
 
 ### Active
 
-Current-round scope (68 requirements mapped in `.planning/REQUIREMENTS.md` to Phases 1–5):
-
-- [ ] Isolated, buildable feature crate `opencode-feature-workspace-registry` with registry model, directory normalization, tolerant decoding, locked remove no-op semantics, and registered `Workspaces/Registry` Story
-- [ ] Default-off "Custom sidebar" layout mode, third settings card, search/persistence, official shell reuse, `NavSurface::Registry` navigation contract, A-1 Open tabs strip, and thin `WorkspaceRegistryHost` adapter
-- [ ] Registry sidebar: workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, per-scope storage isolation, and the early real-host persistence gate
-- [ ] Session projection (exact-directory root sessions), event refresh, official read-only status projection, status icons, and relative time
-- [ ] Retained-scope acceptance, HIST-01..05 regression-only verification over existing official copy/revert, and three-class evidence archive
+(None — all 68 current-round v1 requirements verified; plan the next milestone with `/gsd-new-milestone`.)
 
 ### Out of Scope
 
@@ -62,12 +60,23 @@ Current-round scope (68 requirements mapped in `.planning/REQUIREMENTS.md` to Ph
 ## Context
 
 - **Governing design:** `docs/designs/workspace-registry-v2-staged-implementation.md` (Approach B staged slices; D2–D5 deferrals; P1/D6 hydration gate; P2/D7 official read-only status projection; approved exception A-1 Open tabs strip). Behavior baseline: `docs/changes/20261225-workspace-registry-v2-remake/requirement-v2.md`.
-- **Current branch baseline:** `workspace-registry-v2` currently has only a draft `packages/desktop/features/workspace-registry/src/model.rs` and an unregistered Story draft — no buildable crate or host wiring. Historical `docs/changes/20261223-workspace-registry-v2-remake/` phase docs, the old Electron `workspace-registry` branch, and `../deepseek-harness` are references only; their "implemented" statuses are not current-branch evidence.
+- **Current branch baseline:** `workspace-registry-v2` now implements milestone v1.0 (shipped 2026-12-29): isolated feature crate, default-off layout mode, Registry sidebar interactions/persistence, Phase 4 session projection/status/time, and Phase 5 acceptance/HIST regression evidence. All five phase VERIFICATION reports passed; milestone audit status `tech_debt` with no blockers. Historical `docs/changes/20261223-workspace-registry-v2-remake/` phase docs, the old Electron `workspace-registry` branch, and `../deepseek-harness` remain references only.
 - **Relevant explicit contract revision:** A-1 Open tabs strip — compact strip at the top of the Registry list area, shown only when the current active server has open tabs (all open drafts including blank/contentful, and all open saved session tabs, in official rendered order with active highlight); visible regardless of workspace collapsed/removed/unregistered state; revises REG-05/UI-01 empty-state behavior; activates via official tab/open flow without creating a server session, writing official projects, or mutating Registry order/collapse/title.
 - **Real-host persistence baseline:** isolated `RUNE_DIRS_ROOT` scratch root with neutral directories; native database `<data>/opencode.sqlite`, `state` table primary key `(name, key)`; Registry namespace `name='opencode.global.dat'`, local key `workspace-registry.v1`, non-local key `'<scope>' || char(0) || 'workspace-registry.v1'`; Web key `opencode.global.dat:<key>`. Write-behind coalesces ~2 s; native must exit completely to flush, Web flushes on `pagehide`/`visibilitychange`; no-change checks compare `updated_at`/`value` after the previous write settles. Scroll acceptance requires enough neutral temp directories to make the list actually scroll.
 - **Evidence discipline:** three evidence classes — model/Story evidence (`Workspaces/Registry` fixture in-memory), build/check evidence (`cargo build -p opencode-desktop`, feature clippy, `pwsh scripts/web.ps1 -Check`, `pwsh scripts/guardrails.ps1`), real-host evidence (native SQLite exit/restart, Web localStorage reload, real local + distinct non-local server scope). Never upgrade one class into another; Story/build results must not fill real-host observation records.
 - **Known limitations (v1):** no `fs.realpath`; symlink aliases, Windows 8.3 short names, and case-insensitive filesystem aliases may register as two rows — document, do not silently merge.
 - **Project skills / conventions in this repo:** `rtl-aware-development` (logical CSS, `dir="auto"`/`<bdi>`, direction-aware scrolling/keyboard, RTL/LTR test matrix) and `focus-states` (visible focus ring, roving focus, overlay focus restore, selection ≠ focus, High Contrast) inform UI/QoL requirements; `focus-states` is written for web/DOM surfaces while `packages/desktop` is Rune, so its interaction principles apply to the Rune UI semantics rather than as DOM CSS rules. `upstream-sync` records fork flow: `origin` = `KerongWong/opencode`, `upstream` = `anomalyco/opencode`, `dev` mirrors upstream, work stays on `workspace-registry-v2`; old `workspace-registry` branch is read-only reference. `unit-tests` and project AGENTS rules reinforce no new automated tests under `packages/desktop` and no direct `tsc`.
+
+## Current State
+
+- **Milestone v1.0 Custom Sidebar Core shipped 2026-12-29** (5 phases, 6 plans, 14 tasks); archives under `.planning/milestones/v1.0-*` and `.planning/MILESTONES.md`.
+- All five phase VERIFICATION reports passed; milestone audit status `tech_debt` (no critical blockers; documented advisories/deferred items in `.planning/v1.0-MILESTONE-AUDIT.md`).
+- Working tree retains uncommitted 04-02 source changes (`state.rs`/`lib.rs`/`row_view.rs`) and planning/evidence artifacts; no git commits/tags were created.
+- Open tech debt/advisories: 04 review WR-01..WR-06/IN-01/IN-02/IN-04; manual real-host items pending (Web Windows/wasm path limitation, attended browser/visual/HIST live flows, `BootedDirty`, IN-03 late-growth auto-retry).
+
+## Next Milestone Goals
+
+- To be defined with `/gsd-new-milestone`; open tech debt and deferred v2 scope (`@` short paths, add-after-auto-open, waterline, availability probe) require explicit prioritization.
 
 ## Constraints
 
@@ -82,7 +91,7 @@ Current-round scope (68 requirements mapped in `.planning/REQUIREMENTS.md` to Ph
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| Approach B staged slices (Slice 0 → 1 → 2 core → 4) | User selected full staged plan; each slice buildable/verifiable with Story + real-host gate | — Pending |
+| Approach B staged slices (Slice 0 → 1 → 2 core → 4) | User selected full staged plan; each slice buildable/verifiable with Story + real-host gate | ✓ Delivered v1.0 |
 | Locked ADR: remove no-op / orphan expanded key | Resolves SPEC contradiction and `model.rs::remove` cleaning orphan keys; outranks SPEC baseline | ✓ Locked (see `<decisions>`) |
 | CR-01: D2–D5 deferrals govern this round | User-approved conflict resolution; deferred items recorded as v2, not mapped to current phases | ✓ Locked (see `<decisions>`) |
 | CR-02: waterline attention-lift boundary `index < 50` | User-approved requirement-v2 correction over old `index <= 50`; applies when deferred UI-05 is restored | ✓ Locked (see `<decisions>`) |
@@ -90,7 +99,7 @@ Current-round scope (68 requirements mapped in `.planning/REQUIREMENTS.md` to Ph
 | A-1 Open tabs strip exception | Approved with staged design; keeps open drafts/multi-tabs visible/switchable in custom list; revises REG-05/UI-01 empty state | ✓ Approved |
 | P1 / D6: existing `StoragePort` + explicit per-scope hydration gate | `StoragePort::write_json` returns `()`; no unobservable disk-failure promise | ✓ Approved |
 | P2 / D7: official read-only status projection | Avoids duplicating official status derivation in feature; feature only maps STAT priority/icons/time | ✓ Approved |
-| Evidence classes: model/Story, build/check, real host | Verification discipline from requirement-v2 §6.2 and live baseline; prevents Story/build masquerading as real-host proof | — Pending |
+| Evidence classes: model/Story, build/check, real host | Verification discipline from requirement-v2 §6.2 and live baseline; prevents Story/build masquerading as real-host proof | ✓ Delivered v1.0 (documented pending limits) |
 
 <decisions>
 ## Locked Decisions
@@ -112,4 +121,4 @@ Current-round scope (68 requirements mapped in `.planning/REQUIREMENTS.md` to Ph
 
 ---
 
-*Last updated: 2026-12-27 after milestone v1.0 initialization*
+*Last updated: 2026-12-29 after v1.0 milestone*

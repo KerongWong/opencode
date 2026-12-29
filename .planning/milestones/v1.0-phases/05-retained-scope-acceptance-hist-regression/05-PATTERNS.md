@@ -6,9 +6,8 @@
 
 Scope: acceptance matrix, HIST-01..05 regression-only record, separated evidence archive, real-host continuation record, and deferred record. No production-code edits, no new dependencies/i18n keys/tests. All cited `packages/**` source paths pass `git ls-files` (1 each).
 
-**Prerequisite blocker to record (do not paper over):**
-- **Update (2026-12-27, Phase 3 gate §6):** Web debug bundle was built/served and Web local-scope localStorage observations were recorded with POSIX fixtures; Windows/wasm path rejection was reproduced; native local+non-local HTTP server scope isolation, native mode-off unchanged rows, and native 1000px narrow path were observed. Phase 5 must cite `03-REAL-HOST-GATE.md` §6; Web non-local scope switching, full visual matrices, remaining no-op/focus/reachability/quick-new checks, and Phase 4-dependent rows remain pending/blocked. Earlier statements below about missing `wasm-bindgen`/served bundle describe the pre-extension environment only.
-- Phase 4 is **not executed**: `.planning/ROADMAP.md:105` shows `4. Session Projection, Status & Relative Time | 0/TBD | Not started`; no `04-01-SUMMARY.md` / `04-VERIFICATION.md` exist; `.planning/REQUIREMENTS.md:49` has UI-03 still `[ ]`. Phase 5 must record this blocker and keep A6/A7 (STAT) and any Phase 4-dependent rows `pending` (05-CONTEXT lines 32-33, 05-DISCUSSION-LOG line 19).
+**Prerequisite state to record (current, do not paper over):**
+- **Update (2026-12-29, current state):** Phases 1–4 are implemented and verified — `01-VERIFICATION.md`, `02-VERIFICATION.md`, `04-VERIFICATION.md` passed; `03-VERIFICATION.md` passed after `03-REAL-HOST-GATE.md §8`. Phase 4 has `04-01-SUMMARY.md`, `04-02-SUMMARY.md`, `04-VERIFICATION.md` status passed 10/10 with deferred items; `04-UAT.md` remains `status: diagnosed`/unreconciled (Tests 1–3 and 5 pass; Test 4 issue G-04-4 with gap status failed, closed per `04-VERIFICATION.md` + `04-02-SUMMARY.md` Cases A–F; Test 6 blocked/deferred for Web/BootedDirty carryovers). HEAD is `dae1c7f3ba`; uncommitted 04-02 files `state.rs`/`lib.rs`/`row_view.rs` are part of the verified working tree and must remain uncommitted. `wasm-bindgen-cli 0.2.129` and `packages/desktop/target/web` (existing bundle built 2026-12-27, predates IN-03/Phase 4, not rebuilt) exist; `03-REAL-HOST-GATE.md` §8 records current-build Web local+non-local scope switching, native persistence/scope isolation, IN-03 saved-offset preservation without auto-retry, ACT-04 removal reachability, and §8.5 visual/focus cross-reference. Remaining pending/blocked items are the manual/live ones listed in `03-REAL-HOST-GATE.md` §8 and `04-UAT.md` Test 6, not a Phase 4 blocker. Earlier statements below describing Phase 4 as unexecuted or `wasm-bindgen`/served bundle as absent describe the pre-extension environment only.
 - `.planning/TODOS.md` **does not exist** on disk (`Test-Path` false) although 05-CONTEXT line 53 and ROADMAP line 87 mention it. The tracked deferred-record analog is `.planning/STATE.md:91-101` (Deferred Items table) plus `.planning/REQUIREMENTS.md:105-137`.
 
 ## File Classification
@@ -22,10 +21,12 @@ Scope: acceptance matrix, HIST-01..05 regression-only record, separated evidence
 | `.planning/phases/05-.../05-VALIDATION.md` (NEW) | validation contract | manual/Story/build sampling | `03-VALIDATION.md:1-84`; `04-VALIDATION.md:1-73` | exact |
 | `.planning/phases/05-.../05-SECURITY.md` (NEW) | security contract | threat register | `03-SECURITY.md:1-68`; `02-SECURITY.md:1-45` | exact |
 | `.planning/phases/05-.../05-01-SUMMARY.md` (NEW) | summary + evidence map | report | `03-01-SUMMARY.md:116-303` | exact |
-| `.planning/REQUIREMENTS.md` (MODIFIED) | requirements traceability | doc update | HIST lines 81-86, X-06/X-07 lines 95-96, Traceability lines 219-226, v2 deferred lines 105-137/232 | exact |
-| `.planning/ROADMAP.md` (MODIFIED) | Phase 5 checkbox + progress row | doc update | Phase 5 block lines 74-83; progress table lines 100-106 | exact |
-| `.planning/STATE.md` (MODIFIED) | state + deferred/blocker record | doc update | Deferred Items lines 91-101; Blockers/Concerns lines 87-89 | exact |
+| `.planning/REQUIREMENTS.md` (reference only; NOT written by Phase 5 executor) | requirements traceability | doc update owned by close-out workflow | HIST lines 81-86, X-06/X-07 lines 95-96, Traceability lines 219-226, v2 deferred lines 105-137/232 | exact |
+| `.planning/ROADMAP.md` (reference only; NOT written by Phase 5 executor) | Phase 5 checkbox + progress row | doc update owned by close-out workflow | Phase 5 block lines 74-83; progress table lines 100-106 | exact |
+| `.planning/STATE.md` (reference only; NOT written by Phase 5 executor) | state + deferred/blocker record | doc update owned by close-out workflow | Deferred Items lines 91-101; Blockers/Concerns lines 87-89 | exact |
 | `.planning/phases/05-.../05-VERIFICATION.md` (produced by verifier, not executor) | verification report | verification | `03-VERIFICATION.md:1-67` (YAML frontmatter), `:69-263` | exact |
+
+**Scope note for the file classification table:** This Phase 5 plan executes/writes **only the five output documents** (`05-ACCEPTANCE-MATRIX.md`, `05-HIST-REGRESSION.md`, `05-EVIDENCE-ARCHIVE.md`, `05-REAL-HOST-GATE.md`, `05-01-SUMMARY.md`). Bookkeeping files (`REQUIREMENTS.md`, `ROADMAP.md`, `STATE.md`) and the validation/security/verification artifacts (`05-VALIDATION.md`, `05-SECURITY.md`, `05-VERIFICATION.md`) are reference inputs owned by close-out/verification workflows, not by the Phase 5 executor; `05-VALIDATION.md` and `05-SECURITY.md` are not modified by this plan.
 
 ## Pattern Assignments
 
@@ -47,21 +48,21 @@ Scenario source rows to map (do not invent new scenarios):
 
 | Scenario | Source | Requirement ID(s) / scope | Existing observed evidence to cite (with class) | Must stay pending/blocked in Phase 5 |
 |---|---|---|---|---|
-| A1 layout toggle | requirement-v2.md:301 | SET-01..06, PLUGIN-01 | `02-VERIFICATION.md:81-82` (Model/Story + build/check); Phase 2 passed | real-host restart persistence of mode (pending; 03 gate never exercised Settings restart) |
-| A2 same repo, two directories | :302 | REG-01/02/05 | `03-01-SUMMARY.md:169-170` Path boundaries/Damaged; `03-VERIFICATION.md:194` | two real same-repo clone dirs registered on native/Web (pending) |
-| A3 rename | :303 | ACT-01, REG-08 | Story (`03-01-SUMMARY.md:205-207`); `03-REAL-HOST-GATE.md:209,235,285` native synthetic (incl. unchanged-save no-write) | attended dialog keyboard/focus + Web (pending/blocked) |
-| A4 remove & restore | :304 | ACT-03/04, REG-07 | Story No-op guard (`03-01-SUMMARY.md:164-166`); `03-REAL-HOST-GATE.md:210,236,286-288` remove/restore/cancel | official search/Inbox/deep-link reachability + official project/session untouched (pending; `03-VERIFICATION.md:64-66`) |
-| A5 quick new draft | :305 | ACT-05, REG-06 | code audit (`03-01-SUMMARY.md:218`, `03-VERIFICATION.md:206`) | live draft open/focus without Registry mutation (pending) |
-| A6 status icons | :306 | STAT-01..04 (Phase 4) | none yet — Phase 4 blocker | model/Story after Phase 4 executes; live pending |
-| A7 relative time | :307 | STAT-05/06 (Phase 4) | none yet — Phase 4 blocker | model/Story after Phase 4 executes; live pending |
-| A9 copy & revert | :309 | HIST-01..05, REQ-message-copy-undo | see `05-HIST-REGRESSION.md` row assignments below | Git snapshot restore + full live flows pending |
-| A11 fold/scroll part (exclude UI-05 waterline, REG-10 unavailable) | :311 | REG-09, UI-04 | Story Sorting/fold/scroll (`03-01-SUMMARY.md:167-168,196`); `03-REAL-HOST-GATE.md:283-284,290` scrollTop>0 restore; `03-VERIFICATION.md:227` IN-03 | full fold visual matrix + IN-03 late-content-growth boundary (pending) |
-| A12 server isolation | :312 | REG-03 | none | `pending (manual/human-attended)` — requires distinct real non-local server; keys in `03-REAL-HOST-GATE.md:154-168` |
-| A13 isolation | :313 | PLUGIN-01/02, X-06, X-07, REG-11 | `02-VERIFICATION.md:84` mode-off headless zero Registry nodes; `03-VERIFICATION.md:88` code audit; build/check rows | real-host off-mode zero read/write session not exercised (`03-REAL-HOST-GATE.md:216`) |
-| A14 visual & interaction | :314 | VIS-01..04, X-02/03 | code audit only (`03-01-SUMMARY.md:220-225`) | full visual/theme/RTL/narrow/reduced-motion matrix pending (`03-REAL-HOST-GATE.md:179-184,299`) |
-| A-1 Open tabs strip | REQUIREMENTS.md:47 | UI-01 exception, REG-05 | `02-VERIFICATION.md:84-85` headless Registry tree (Model/Story) | live activation/focus pending |
+| A1 layout toggle | requirement-v2.md:301 | SET-01..06, VIS-03, PLUGIN-01 | `02-VERIFICATION.md` (Model/Story + Build/check); `03-REAL-HOST-GATE.md` §4/§6/§8.2 mode `registry` persisted/restarted | full visual/narrow manual matrix + switch-back official manual check |
+| A2 same repo, two directories | :302 | REG-01/02/05/06, UI-03 | Path boundaries/Damaged Story §1; duplicate add §4/§5; `04-VERIFICATION.md` truth 1 + `04-UAT.md` Test 1 exact-directory root projection | two real same-repo clone dirs registered + manual attendance |
+| A3 rename | :303 | ACT-01/02, REG-08 | Story; `03-REAL-HOST-GATE.md` §4/§5/§7 native synthetic incl. unchanged-save and empty/whitespace Save-disabled; §8.4 official rows untouched | attended dialog keyboard/focus + official project UI assertion |
+| A4 remove & restore | :304 | ACT-03/04, REG-07, UI-07 | No-op guard Story §1; §4/§5/§7 remove/restore/re-add/cancel; §8.4 official search/open reachability + official session/project SHAs unchanged | Inbox path + manual attendance |
+| A5 quick new draft | :305 | ACT-05, REG-06, REG-11 | code audit `open_draft_in`; §7 quick-new draft with folder selector/no Registry mutation; `04-UAT.md` Test 1 projection | draft reuse/directory-switch/focus remainder + after-send attribution + manual |
+| A6 status icons | :306 | STAT-01..04, REQ-session-status-icons | Phase 4 verified passed (`04-VERIFICATION.md` truth 3; `04-01-SUMMARY.md` Story `Status & time`); `04-UAT.md` Test 2 pass + Test 5 contrast/reduced-motion (synthetic-attendance caveat) | manual visual attendance |
+| A7 relative time | :307 | STAT-05/06, REQ-session-relative-time | Phase 4 verified passed (`04-VERIFICATION.md` truth 4; `04-01-SUMMARY.md` Story boundaries); `04-UAT.md` Test 5 typography/RTL/width + Test 6 times (synthetic-attendance caveat) | manual visual attendance |
+| A9 copy & revert | :309 | HIST-01..05, REQ-message-copy-undo | see `05-HIST-REGRESSION.md` row assignments below (Code audit + Model/Story only) | Git snapshot restore + full live flows pending (not covered by 04-UAT/04-02) |
+| A11 fold/scroll part (exclude UI-05 waterline, REG-10 unavailable) | :311 | UI-04, REG-09 | Story Sorting/fold/scroll §1; §4/§5/§6/§7/§8.2 collapse key delete/scrollTop>0 restore; §8.3 IN-03 saved offset preserved without auto-retry | full fold visual matrix + auto-retry limitation + manual attendance; UI-05/REG-10 deferred |
+| A12 server isolation | :312 | REG-03 | §8.1 Web served local+non-local NUL keys/mutations/reload on existing bundle; §8.2 native current-build two-key isolation; `04-UAT.md` Test 6 native | Web Windows/wasm path limitation, Web Phase 4 projection, attended browser acceptance, manual |
+| A13 isolation | :313 | PLUGIN-01/02, X-06, X-07, REG-11 | `02-VERIFICATION.md` mode-off headless zero Registry nodes; §6 native mode-off zero writes/restart; Phase 5 current-tree build/check (Task 3) | full official Tabs/Sessions/Projects manual flow regression + rapid stress |
+| A14 visual & interaction | :314 | VIS-01..04, X-02/03 | §8.5 cross-referenced `04-UAT.md` Test 5 (light/dark/night-sky/raised contrast, RTL/LTR, widths 136/200/248/640, narrow, reduced-motion ring, a11y/UIA) + `04-02-SUMMARY.md` Cases A–F | dialog/high-contrast workspace states, dialog/menu RTL, reduced-motion scroll/dialog transition, workspace header UIA, manual visual attendance; A8 deferred |
+| A-1 Open tabs strip | REQUIREMENTS.md:47 | UI-01 exception, REG-05 | `02-VERIFICATION.md` headless Registry tree (Model/Story); code audit | live activation/focus pending |
 
-Rules to restate on the matrix header (copy wording from `03-REAL-HOST-GATE.md:11-17`): never upgrade a row's class; a row may only claim real-host acceptance when a dated observation is recorded; pending/blocked rows cite their blocker explicitly (Web served bundle, distinct non-local server, visual matrix, Phase 4 blocker).
+Rules to restate on the matrix header (copy wording from `03-REAL-HOST-GATE.md:11-17`): never upgrade a row's class; a row may only claim real-host acceptance when a dated observation is recorded; pending/blocked rows cite their blocker explicitly (attended manual visual matrix, Windows/wasm path limitation, `BootedDirty` timing, IN-03 late-growth auto-retry, Inbox removal path, ACT-05 remainder, HIST live flows; no Phase 4 blocker remains).
 
 ### `05-EVIDENCE-ARCHIVE.md` + `05-REAL-HOST-GATE.md` — evidence classes and real-host record
 
@@ -83,7 +84,7 @@ created: "2026-12-27"
 3. **§1 Model/Story evidence** (`:21-48`): command shape copied verbatim:
    - `cargo run -q -p opencode-desktop --offline -- --list-stories` includes `"path": "Workspaces/Registry"` (`03-REAL-HOST-GATE.md:25`; registration also `apps/desktop/src/stories/order.rs:152`, `tables-check` enforced).
    - `--fixture apps/desktop/assets/fixture.json --playground "Workspaces/Registry" --variant <name> --settle --at 1.0 --tree <temp>/<name>.json` with `--script <temp>/key-<x>.json` (`:26`).
-   - Existing variants (`apps/desktop/src/stories/shell/workspace_registry.rs:17-24`): `Empty`, `Lifecycle`, `Damaged document`, `No-op guard`, `Sorting, fold and scroll`, `Path boundaries`. Phase 4's planned `"Status & time"` variant (`04-01-PLAN.md:367`) is only observable after Phase 4 executes.
+   - Existing variants (`apps/desktop/src/stories/shell/workspace_registry.rs`): `Empty`, `Lifecycle`, `Damaged document`, `No-op guard`, `Sorting, fold and scroll`, `Path boundaries`, and `Status & time` (Phase 4 executed; recorded in `04-01-SUMMARY.md` and re-run in `04-VERIFICATION.md`).
    - HIST Story surfaces (model/Story only): `Timeline/Rewind` variants `Rewound`/`Message menu` with keys `u` (undo last), `d` (redo all), `z` (undo on toast); `Timeline/Fork` variants `Dialog`/`Forked session` with keys `o` (open fork dialog), `f` (fork from latest) — `apps/desktop/src/stories/timeline/rewind.rs:10-24,80-83`. Record command + output in the same table + class suffix.
 4. **§2 Build/check evidence** (`:52-65`): table `| Command | Outcome | Class |`; use the six commands fixed by 05-CONTEXT line 28:
 ```markdown
@@ -96,7 +97,7 @@ created: "2026-12-27"
 | `cd packages/desktop && pwsh scripts/guardrails.ps1` | <expected `guardrails: ok (14/14 passed)`> | Build/check |
 | `cd packages/desktop && pwsh scripts/web.ps1 -Check` | <diagnostic only> | Build/check diagnostic |
 ```
-   Follow with the guardrails-confirmation paragraph style (`:65`: arch-check counts, file-size 0 errors, tables-check, plugin-props/external-open/private-strings/motion-check) and the Web toolchain probe (`:67-75`): `wasm-bindgen` absent from PATH, `packages/desktop/target/web` absent, no toolchain installed, `HostPlatform::current()`→Linux wasm fallback caveat.
+   Follow with the guardrails-confirmation paragraph style (`:65`: arch-check counts, file-size 0 errors, tables-check, plugin-props/external-open/private-strings/motion-check) and the current Web environment facts: `wasm-bindgen-cli 0.2.129` installed in Phase 3 §6; `packages/desktop/target/web` present as the debug bundle built 2026-12-27 (predates IN-03/Phase 4, not rebuilt; §8.1 observed on it); no further toolchain install/upgrade; `HostPlatform::current()`→Linux wasm path-rejection caveat remains.
 5. **§3 Real-host checklists** (`:85-184`): use `| Check | Status | Observation / expected evidence |` tables with status labels `pending (manual/human-attended)` and `blocked/pending`; do not duplicate §3.1–§3.4 content — cite `03-REAL-HOST-GATE.md:85-184` and list only Phase 5 residual rows (05-CONTEXT line 19, 64). Key reusable anchors: SQLite DB `<RUNE_DIRS_ROOT>/data/rune-opencode/opencode.sqlite` (`:87`), `state` query with `hex(key)` (`:91-95`), "SQL only updates a row when `value` differs" pairing note (`:97`), scope key shapes (`:154-160`), visual backstop table (`:174-184`).
 6. **§4/§5 Dated real-host sessions** (`:201-299`): additive dated sections with `| Observed check | Result |` tables; include the synthetic-attendance caveat verbatim in spirit (`:225`, `:270`): "real-host evidence with synthetic-attendance caveat, not manual/human-attended evidence and not Story/build evidence." Neutral scratch setup to copy (`:87,203,228-229,274`): `D:\rune-verify\scratch`, `folder-a`, `folder-b`, `scroll-01`…`scroll-12` — no personal paths/usernames/hostnames/real session IDs.
 7. **Gate Summary table** (`:188-197`) `| Evidence class | Result |` and the explicit "Still pending / blocked" list (`:219`, `:294-299`) carried forward unchanged into Phase 5 with exact caveats.
@@ -153,7 +154,7 @@ Copy frontmatter (`phase`, `slug`, `status`, `threats_open`, `asvs_level: 1`, `c
 
 - `REQUIREMENTS.md`: HIST-01..05 (`:81-85`) and X-06/X-07 (`:95-96`) checkboxes; Traceability rows (`:219-226`) currently `Pending`; `REQ-message-copy-undo` (`:86`) traced to HIST-01..05 per CR-03 (`STATE.md:73`). Leave v2 deferred items (`:105-137`) unmapped and referenced as not delivered (`:232`).
 - `ROADMAP.md`: Phase 5 success criteria (`:78-82`), Phase 5 checkbox (`:17`), progress row (`:106` currently `0/TBD Not started`).
-- `STATE.md`: Deferred Items table (`:91-101`) must list A8/MENT-01..08, UI-06/A10, UI-05, REG-10, orphan expanded-key maintenance as deferred/not delivered; Blockers/Concerns (`:87-89`) carries the Web gate blocker; record Phase 4 prerequisite blocker as well.
+- `STATE.md`: Deferred Items table (`:91-101`) must list A8/MENT-01..08, UI-06/A10, UI-05, REG-10, orphan expanded-key maintenance as deferred/not delivered; Blockers/Concerns (`:87-89`) carries the carried real-host limits. Phase 5 does not edit bookkeeping (`REQUIREMENTS.md`, `ROADMAP.md`, `STATE.md`); those updates belong to close-out/verification workflows.
 - Evidence-discipline warning to honor: `03-VERIFICATION.md:229,258` flags the Phase 3 drift where ROADMAP/REQUIREMENTS marked Phase 3 complete/`[x]` while Traceability was `Pending` and the real-host gate was still pending. Phase 5 must not repeat that: mark only rows whose evidence class supports them, and keep pending/blocked items explicit (`ROADMAP.md:82`).
 
 ## Shared Patterns
@@ -206,7 +207,7 @@ Copy frontmatter (`phase`, `slug`, `status`, `threats_open`, `asvs_level: 1`, `c
 | `05-ACCEPTANCE-MATRIX.md` retained-scope matrix | acceptance report | requirement → evidence mapping | No prior acceptance matrix exists; compose from `03-01-SUMMARY.md:199-229` audit table + `03-VERIFICATION.md` coverage tables + untracked `requirement-v2.md:299-315` scenario table |
 | `05-HIST-REGRESSION.md` | regression record | UI/request-response audit | No prior HIST record; use combined `03-01-SUMMARY.md` code-audit table + `03-REAL-HOST-GATE.md` checklist table |
 | `.planning/TODOS.md` deferred ledger | register | — | File absent on disk and untracked; use `.planning/STATE.md:91-101` Deferred Items + `.planning/REQUIREMENTS.md:105-137` |
-| Phase 4 model/Story evidence (A6/A7) | evidence source | — | Phase 4 not executed (no `04-01-SUMMARY.md`/`04-VERIFICATION.md`; `ROADMAP.md:105` 0/TBD); record blocker and keep A6/A7 pending |
+| Phase 4 model/Story evidence (A6/A7) | evidence source | — | Phase 4 executed/verified (`04-01-SUMMARY.md`, `04-02-SUMMARY.md`, `04-VERIFICATION.md` passed 10/10, `04-UAT.md` Tests 1–3/5 pass, Test 4 G-04-4 closed by 04-02 Cases A–F, Test 6 blocked/deferred); cite those and keep manual/live portions pending |
 
 ## Metadata
 
