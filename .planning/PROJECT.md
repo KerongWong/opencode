@@ -12,18 +12,19 @@ A personal fork of OpenCode Desktop (OpenCode Rune, `packages/desktop`) that add
 
 Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state (title, order, removal, collapse, scroll) lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
 
-## Current Milestone: v1.0 Custom Sidebar Core
+## Current Milestone: v1.1 Workspace Registry v2 收尾
 
-**Goal:** Deliver the default-off, directory-keyed Custom sidebar workspace registry on OpenCode Rune with isolated feature crate, third layout mode, explicit workspace lifecycle and per-server-scope persistence, session projection with official read-only status/time, retained-scope acceptance, and HIST copy/revert regression coverage.
+**Goal:** Close out Workspace Registry v2 by delivering the four retained deferred capabilities (UI-05 waterline, UI-06 add-after-auto-open, REG-10 directory availability, and independent orphan `expanded` maintenance) under the Locked ADR, resolving all open Phase 04 review findings plus carried scroll/helper debt, completing bounded `BootedDirty`/Web/platform evaluations, and running separated real-host and human-attended acceptance.
 
 **Target features:**
-- Isolated buildable `opencode-feature-workspace-registry` crate: registry model, path normalization, tolerant decoding, locked remove no-op semantics, and registered `Workspaces/Registry` Story
-- Default-off "Custom sidebar" layout mode: third settings card, search/persistence, official shell reuse, `NavSurface::Registry` navigation contract, A-1 Open tabs strip, and thin `WorkspaceRegistryHost` adapter
-- Registry sidebar interactions and persistence: workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, per-server-scope isolation, and early real-host persistence gate
-- Session projection, status & relative time: exact-directory root sessions, event refresh, official read-only status projection, status icons, and relative time
-- Retained-scope acceptance: HIST-01..05 regression-only checks over existing official copy/revert and separated three-class evidence archive
+- UI-05 session waterline (CR-02): 5 initial sessions, Show more +5, show all when remaining `<= 5` and hide button, auto-lift for `working`/`approval`/`input`/currently selected sessions at 0-based `index < 50` (`unread`/`failed`/`idle` do not lift), memory-only baseline `max(5, required)` derived from all loaded row sessions, fold reset without immediate re-lift, no Show less, zero persistence writes
+- UI-06 / A10 add-after-auto-open: explicit pure `idle → awaiting → opening / failed` state machine (`step` returns effects; `attempt` staleness, rapid consecutive add invalidation, `disposed` cleanup, 10s silent non-blocking timeout/open-failure, no error dialog), waiting for row session data ready then opening most recent session or official `open_draft_in` new draft with input focus (add flow per requirement-v2 UI-06; restore behavior confirmed at discuss-phase while keeping REG-09 add/restore auto-expand persistence)
+- REG-10 directory availability: read-only first-load/reconnect probe per row (local + remote server file-list API; bounded concurrency/cancellation, stale-scope results discarded, no re-probe on incremental events), missing/renamed rows kept and showing `Folder unavailable / 目录不可用` with expand disabled (`open = expanded && !unavailable`) and menu/drag/rename/remove retained, no path auto-follow or silent disappearance, plus restoring deferred REG-10-linked clauses (UI-02/UI-03/UI-04/ACT-05/Story unavailable fixture)
+- Independent orphan `expanded` key maintenance: feature-local maintenance API and UI entry that cleans only genuinely orphaned keys; ordinary `remove` Locked ADR no-op semantics and own-key-only clearing completely unchanged
+- Tech debt & review cleanup: Phase 04 WR-01..WR-06 (WR-04 per-frame `registry_mut()` stamp invalidation and implicit `focus_clock`/`focus_user_input` state, WR-02 `form.created` sid + non-root activity routing, WR-03/WR-05 recency eviction and reconnect lazy-load/collapse guards, WR-06 unreachable sync guard removal, WR-01 verified on post-`261229-w80` tree with minimal fix or evidence-backed closure without broad `session_stamp`), Phase 04 IN-01..IN-04 (IN-03 `:` focus prefix already exact-matched by 04-02 → verify and close disposition; IN-02 truthful Story muted observation; IN-04 plus 03-IN-02 explicit `ScrollState` state machine conversion), unused helpers (`with_scroll_top`, `entry_for_key`, `version`, `project::is_visible_row`), **03-IN-03** scroll late-content-growth auto-retry decision/fix, and review-disposition/`04-UAT.md`/gate bookkeeping reconciliation (A-1 strip rows marked superseded, archived paths corrected)
+- Evaluations and layered acceptance: `BootedDirty` early-edit timing, Web Phase 4 projection, and Windows/wasm `HostPlatform` path limitation evaluated to a documented decision/boundary (landed only if achievable within `packages/desktop` without touching pinned Rune); model/Story, build/check, agent-observed real-host (synthetic-attendance caveat labeled), and human-attended live acceptance (HIST-01..05 + visual/theme/high-contrast/RTL/narrow/reduced-motion/UIA/Inbox/dialog/Toast/stress) strictly separated, with human items kept `pending (manual/human-attended)` until actually attended
 
-**Deferred to future round (v2 requirements, not in current phases):** `@` reference short paths (MENT-01..08 / A8), add-after-auto-open (UI-06 / A10), session waterline (UI-05 / A11 part), directory availability probe/unavailable state (REG-10 / A11 part), and orphan `expanded` key cleanup/maintenance.
+**Closed / won't do (condition not met):** `@` reference short paths (MENT-01..08 / A8) — pinned Rune `591bc516` spike `261230-jnp` proved no per-pill display-label/help API exists and length-changing replacements drop pill chip/icon/style (`rune-edit/src/display.rs:404-407`); recorded with blocker reason in Out of Scope, excluded from v1.1 implementation requirements/phases. Phase numbering continues at Phase 6 (no reset). Git rule: per global `AGENTS.md`, no `git add`/`git commit` during this workflow unless separately and explicitly authorized by the user; all artifacts remain in the working tree.
 
 ## Requirements
 
@@ -37,29 +38,32 @@ Workspace identity is the local directory: every explicitly registered directory
 
 ### Active
 
-(None — all 68 current-round v1 requirements verified; plan the next milestone with `/gsd-new-milestone`.)
+- [ ] UI-05 session waterline (5 / +5 / remaining `<= 5` show-all, CR-02 `index < 50` attention/selection lift, memory-only fold reset, no Show less, zero persistence) — v1.1
+- [ ] UI-06 add-after-auto-open explicit cancellable non-blocking state machine (10s silent failure, `attempt`/`disposed`, recent session or draft + input focus) — v1.1
+- [ ] REG-10 read-only directory availability probe on first load/reconnect (incl. remote file-list) and unavailable row state, restoring REG-10-linked deferred clauses — v1.1
+- [ ] Independent orphan `expanded` key maintenance API/UI entry separate from Locked ADR `remove` — v1.1
+- [ ] Open Phase 04 WR-01..WR-06 and IN-01..IN-04 dispositions, unused helpers, explicit `ScrollState` conversion, 03-IN-03 scroll late-growth retry decision/fix, and review/UAT/gate bookkeeping reconciliation — v1.1
+- [ ] `BootedDirty` timing, Web Phase 4 projection, and Windows/wasm `HostPlatform` path-limitation evaluations with documented evidence-classed outcomes — v1.1
+- [ ] Layered v1.1 acceptance: separated Story/build/real-host evidence and explicit human-attended HIST-01..05 live + visual/RTL/theme/high-contrast/reduced-motion/narrow/UIA/Inbox gates (never substituted by Story/audit) — v1.1
 
 ### Out of Scope
 
-- **Deferred to a future round (recorded as v2 requirements, not mapped to current phases):**
-  - `@` reference short paths — MENT-01..08 / A8 (original `REQ-file-mention-short-path`), deferred by D2/CR-01 with pinned Rune `TextEdit` spike gate
-  - Add-after-auto-open — UI-06 / A10 (original `REQ-add-open-auto-flow`, `REQ-add-open-state-machine`), deferred by D3/CR-01 (add/restore auto-expand + persistence retained)
-  - Session waterline — UI-05 / A11 part, deferred by D4/CR-01 (expanded rows render loaded sessions up to 50 directly); when restored, attention-lift boundary is `index < 50` per CR-02
-  - Directory availability probe / unavailable state — REG-10 / A11 part, deferred by D5/CR-01 (rows render normally; host failure feedback remains)
-  - Orphan `expanded` key cleanup/maintenance API/UI — deferred by the locked ADR, never mixed into ordinary `remove`
+- **`@` reference short paths — Closed / won't do (blocked by pinned Rune `591bc516`):** MENT-01..08 / A8 (original `REQ-file-mention-short-path`); spike `261230-jnp` proved pinned Rune lacks per-pill display-label and per-pill help/title APIs and `display_pills` drops length-changing pill ranges (`rune-edit/src/display.rs:404-407`), losing pill chip/icon/style and violating MENT-02/03. Excluded from v1.1 implementation; requires an upstream Rune capability and separate approved project.
+- **Orphan cleanup inside ordinary `remove`:** still forbidden by Locked ADR — ordinary `remove` only sets `removedAt` and deletes the first-validly-removed record's own `expanded` key, with all no-op cases leaving timestamps/keys/storage untouched. Orphan cleanup in v1.1 is strictly an independent maintenance operation.
+- **Reintroducing A-1 Open tabs flat strip, Show less button, persisted waterline, or waterline persistence:** A-1 strip superseded by quick task `261229-w80` (workspace tree only); UI-05 explicitly forbids Show less and persistence; CR-02 fixes lift boundary at `index < 50`.
 - **Explicitly excluded (from requirement-v2 §3.2 and governing design):**
   - Literal Psychoscript JS plugin or new `contract.json` engine node — "plugin-like" means isolated Rust feature crate
   - Any change to official Tabs/Sessions behavior, Project identity/merging, `usedProjectIDs` / `closedProjectIDs` / project hide state machine
   - Deleting or modifying directories, session history, server Project rows, database schema; new server/protocol/core fields; changing model-visible input
   - Migration of old Electron `drafts.sqlite` or `workspace-sidebar-ui.v1` data
   - `Ungrouped`/fallback groups, deriving rows from session history or git worktrees, auto-following directory rename
-  - Cold-start auto-open, global workspace disambiguation, `Show less` button, persisted waterline, cursor pagination, subdirectory sessions assigned to parent workspace
+  - Cold-start auto-open at app launch (distinct from user-initiated UI-06 add-after-auto-open), global workspace disambiguation, cursor pagination, subdirectory sessions listed/grouped under parent workspace rows (UI-03 row membership stays exact-directory root sessions)
   - New automated tests under `packages/desktop`; independent channel packaging (`projects` / `test`); new third-party dependencies in the core crate; modifying the pinned `anomalyco/rune` version
   - Rewriting `requirement.md`, `requirement-v2.md`, or the reference images
 
 ## Context
 
-- **Governing design:** `docs/designs/workspace-registry-v2-staged-implementation.md` (Approach B staged slices; D2–D5 deferrals; P1/D6 hydration gate; P2/D7 official read-only status projection; approved exception A-1 Open tabs strip). Behavior baseline: `docs/changes/20261225-workspace-registry-v2-remake/requirement-v2.md`.
+- **Governing design:** `docs/designs/workspace-registry-v2-staged-implementation.md` (Approach B staged slices; P1/D6 hydration gate; P2/D7 official read-only status projection; D2–D5 deferrals — in v1.1, D3 UI-06, D4 UI-05, and D5 REG-10 plus orphan maintenance are restored, while D2 `@` short paths are closed/blocked on pinned Rune; approved exception A-1 Open tabs strip superseded by `261229-w80`). Behavior baseline: `docs/changes/20261225-workspace-registry-v2-remake/requirement-v2.md` (never modified).
 - **Current branch baseline:** `workspace-registry-v2` now implements milestone v1.0 (shipped 2026-12-29): isolated feature crate, default-off layout mode, Registry sidebar interactions/persistence, Phase 4 session projection/status/time, and Phase 5 acceptance/HIST regression evidence. All five phase VERIFICATION reports passed; milestone audit status `tech_debt` with no blockers. Historical `docs/changes/20261223-workspace-registry-v2-remake/` phase docs, the old Electron `workspace-registry` branch, and `../deepseek-harness` remain references only.
 - **Relevant explicit contract revision (superseded):** A-1 Open tabs strip — was a compact strip at the top of the Registry list area; it displaced the workspace tree on an empty registry and did not match `requirement.md`/reference images. Quick task `261229-w80` (2026-12-29) removed it from the custom sidebar; the custom list now renders only the registered workspace → session tree (empty state + `Add local folder` directly visible).
 - **Real-host persistence baseline:** isolated `RUNE_DIRS_ROOT` scratch root with neutral directories; native database `<data>/opencode.sqlite`, `state` table primary key `(name, key)`; Registry namespace `name='opencode.global.dat'`, local key `workspace-registry.v1`, non-local key `'<scope>' || char(0) || 'workspace-registry.v1'`; Web key `opencode.global.dat:<key>`. Write-behind coalesces ~2 s; native must exit completely to flush, Web flushes on `pagehide`/`visibilitychange`; no-change checks compare `updated_at`/`value` after the previous write settles. Scroll acceptance requires enough neutral temp directories to make the list actually scroll.
@@ -69,15 +73,15 @@ Workspace identity is the local directory: every explicitly registered directory
 
 ## Current State
 
-- **Milestone v1.0 Custom Sidebar Core shipped 2026-12-29** (5 phases, 6 plans, 14 tasks); archives under `.planning/milestones/v1.0-*` and `.planning/MILESTONES.md`.
-- All five phase VERIFICATION reports passed; milestone audit status `tech_debt` (no critical blockers; documented advisories/deferred items in `.planning/v1.0-MILESTONE-AUDIT.md`).
-- Working tree retains uncommitted 04-02 source changes (`state.rs`/`lib.rs`/`row_view.rs`), quick task 261229-w80 changes (`view.rs`/`lib.rs`), and planning/evidence artifacts; no git commits/tags were created.
-- Quick task `261229-w80` (2026-12-29): removed the A-1 open-tabs strip and its focus/nav entries; rebuilt the isolated local Windows installer (`packages/desktop/dist/windows-local/OpenCode-Rune-2.6.7-windows-x64-setup.exe`, SHA-256 `1be5c9fe8c200aa2c94a3d7783ea7ab46797b05ef93c0c90b0232d99c84053ec`).
-- Open tech debt/advisories: 04 review WR-01..WR-06/IN-01/IN-02/IN-04; manual real-host items pending (Web Windows/wasm path limitation, attended browser/visual/HIST live flows, `BootedDirty`, IN-03 late-growth auto-retry).
+- **Milestone v1.0 Custom Sidebar Core shipped 2026-12-29** (5 phases, 6 plans, 14 tasks); archives under `.planning/milestones/v1.0-*` (including `v1.0-phases/`) and `.planning/MILESTONES.md`. **Milestone v1.1 started 2026-12-30.**
+- All five v1.0 phase VERIFICATION reports passed under their declared evidence levels; v1.0 milestone audit status `tech_debt` is archived at `.planning/milestones/v1.0-MILESTONE-AUDIT.md` (`.planning/phases/` is currently empty).
+- Phase 04-02 focus-restore source changes were committed (`af4baad807`), and quick task `261229-w80` docs were recorded (`407d76668e`). At v1.1 start, branch `workspace-registry-v2` is ahead of `origin/workspace-registry-v2` by 1 commit; uncommitted files are only `261230-jnp` closure records (`.planning/PROJECT.md`, `.planning/STATE.md`, `TODOS.md`) and untracked `.planning/quick/261230-jnp-short-path-display-layer-feasibility-spi/`. `packages/desktop` source is clean; these uncommitted changes are preserved.
+- Quick task `261229-w80` (2026-12-29): removed the A-1 open-tabs strip and its focus/nav entries (custom list renders only registered workspaces and nested sessions); rebuilt the isolated local Windows installer (`packages/desktop/dist/windows-local/OpenCode-Rune-2.6.7-windows-x64-setup.exe`, SHA-256 `1be5c9fe8c200aa2c94a3d7783ea7ab46797b05ef93c0c90b0232d99c84053ec`).
+- Open tech debt/advisories carried into v1.1: 04 review WR-01..WR-06 and IN-01/IN-02/IN-03(disposition bookkeeping; code exact-match landed in 04-02)/IN-04, 03 review IN-02/IN-03 (and IN-01 doc reference drift), unused helpers; evaluation items (`BootedDirty`, Web Phase 4 projection, Windows/wasm `HostPlatform` path fallback); manual real-host items retained for human-attended acceptance.
 
 ## Next Milestone Goals
 
-- To be defined with `/gsd-new-milestone`; open tech debt and deferred v2 scope (`@` short paths, add-after-auto-open, waterline, availability probe) require explicit prioritization.
+- Current v1.1 wrap-up scope is defined in `## Current Milestone` above. Post-v1.1 goals are deferred until v1.1 acceptance closes; any residual human-attended items not yet observed remain explicitly open under their own gates.
 
 ## Constraints
 
@@ -114,12 +118,30 @@ Workspace identity is the local directory: every explicitly registered directory
 - **Why locked:** resolves the SPEC contradiction between "remove no-op" and "`remove()` also cleans collapse key"; cannot be auto-overridden (ADR outranks SPEC baseline).
 
 ### Approved conflict resolutions (LOCKED for this round)
-- **CR-01 (D2–D5 deferrals):** The deferral decisions in `docs/designs/workspace-registry-v2-staged-implementation.md` govern this round. `@` short paths (MENT-01..08 / A8, including original `REQ-file-mention-short-path`), add-after-auto-open (UI-06 / A10, including `REQ-add-open-auto-flow` and `REQ-add-open-state-machine`), session waterline (UI-05 / A11), and directory availability probe/unavailable state (REG-10 / A11) are out of the current round and recorded as deferred/v2 requirements, not mapped to current phases. Slice 0, Slice 1 (settings/nav/sidebar/persistence), Slice 2 core (sessions/status/time), and Slice 4 (retained-scope acceptance/HIST regression/evidence) remain the current delivery scope.
+- **CR-01 (D2–D5 deferrals):** The deferral decisions in `docs/designs/workspace-registry-v2-staged-implementation.md` govern this round. `@` short paths (MENT-01..08 / A8, including original `REQ-file-mention-short-path`) were deferred by D2 but are now **closed / won't do** after the pinned Rune spike 261230-jnp; add-after-auto-open (UI-06 / A10, including `REQ-add-open-auto-flow` and `REQ-add-open-state-machine`), session waterline (UI-05 / A11), and directory availability probe/unavailable state (REG-10 / A11) remain out of the current round and recorded as deferred/v2 requirements, not mapped to current phases. Slice 0, Slice 1 (settings/nav/sidebar/persistence), Slice 2 core (sessions/status/time), and Slice 4 (retained-scope acceptance/HIST regression/evidence) remain the current delivery scope.
+  - **Scope supersession note (v1.1, 2026-12-30):** "Current round" above means v1.0. In v1.1 the user explicitly restores UI-06, UI-05, and REG-10 (with CR-02 `index < 50` still governing UI-05) and separately authorizes an independent orphan `expanded` maintenance API/UI entry outside ordinary `remove`. `@` short paths remain Closed / won't do under pinned Rune `591bc516`. The Locked ADR rule itself (ordinary `remove` no-op semantics and own-key-only clearing) is unchanged.
 - **CR-02 (waterline boundary):** Waterline attention-lift boundary uses requirement-v2 UI-05's 0-based `index < 50` (the old branch's `index <= 50` is a boundary deviation). Applies to the deferred UI-05 specification when it is restored; recorded here as the resolved variant.
 - **CR-03 (HIST semantics):** Copy/undo uses requirement-v2 HIST-01..05 regression-verify-only semantics over the existing official capability; no second copy/undo implementation is added. The original `REQ-message-copy-undo` is traced to HIST-01..05.
 
 </decisions>
 
+## Evolution
+
+This document evolves at phase transitions and milestone boundaries.
+
+**After each phase transition** (via `/gsd-transition`):
+1. Requirements invalidated? → Move to Out of Scope with reason
+2. Requirements validated? → Move to Validated with phase reference
+3. New requirements emerged? → Add to Active
+4. Decisions to log? → Add to Key Decisions
+5. "What This Is" still accurate? → Update if drifted
+
+**After each milestone** (via `/gsd-complete-milestone`):
+1. Full review of all sections
+2. Core Value check — still the right priority?
+3. Audit Out of Scope — reasons still valid?
+4. Update Context with current state
+
 ---
 
-*Last updated: 2026-12-29 after v1.0 milestone and quick task 261229-w80*
+*Last updated: 2026-12-30 after starting milestone v1.1 Workspace Registry v2 收尾 and quick task 261230-jnp*

@@ -1,36 +1,51 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.0
-status: completed
-stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-12-29T02:20:29.776Z"
-last_activity: 2026-12-29
-last_activity_desc: Milestone v1.0 completed and archived
-state_head: dae1c7f3ba670f66c669869313d2edcb61e34e1d
+milestone: v1.1
+milestone_name: Workspace Registry v2 收尾
+current_phase: 6
+current_phase_name: 会话缓存、事件桥与焦点恢复技术债清理
+status: executing
+stopped_at: v1.1 roadmap created (Phases 6–12; 61/61 requirements mapped)
+last_updated: "2026-12-30T09:20:56.262Z"
+last_activity: 2026-12-30
+last_activity_desc: Phase 6 execution started
+state_head: 407d76668eb041e2fc5db310d0d7b9ca3561f85d
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 6
-  completed_plans: 6
-milestone_name: Custom Sidebar Core
-current_phase: 05
+  total_phases: 7
+  completed_phases: 0
+  total_plans: 4
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-29)
+See: .planning/PROJECT.md (updated 2026-12-30)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Planning next milestone (v1.0 archived)
+**Current focus:** Phase 6 — 会话缓存、事件桥与焦点恢复技术债清理
 
 ## Current Position
 
-Phase: Milestone v1.0 complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-29 — Milestone v1.0 completed and archived
+Phase: 6 (会话缓存、事件桥与焦点恢复技术债清理) — EXECUTING
+Plan: 1 of 4
+Status: Executing Phase 6
+Last activity: 2026-12-30 — Phase 6 execution started
+
+Progress: [░░░░░░░░░░] 0%
+
+### v1.1 Phases (6-12)
+
+- [ ] Phase 6: 会话缓存、事件桥与焦点恢复技术债清理
+- [ ] Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝
+- [ ] Phase 8: REG-10 可用性探针、row_open 统一与关联延期子句
+- [ ] Phase 9: UI-05 会话水位线与 Show more
+- [ ] Phase 10: UI-06 添加后自动打开显式状态机与边缘 driver
+- [ ] Phase 11: 独立孤立 expanded 维护 API 与 UI 入口
+- [ ] Phase 12: 有界评估、三类/多标签分层验收与单 owner 簿记对账
+
 
 ## Performance Metrics
 
@@ -69,9 +84,12 @@ Last activity: 2026-12-29 — Milestone v1.0 completed and archived
 
 Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. Recent decisions affecting current work:
 
-- [Planning]: Locked ADR — only first valid removal of an existing visible record sets `removedAt`, clears its own `expanded` key, reports changed, and writes; repeated removal/unregistrable path/no matching record (incl. orphan `expanded` key) is full no-op; no orphan cleanup API/UI this round.
-- [Planning]: CR-01 — D2–D5 deferrals govern this round; `@` short paths (MENT-01..08/A8), add-after-auto-open (UI-06/A10), session waterline (UI-05/A11), directory availability probe (REG-10/A11) are deferred/v2, not mapped to current phases.
-- [Planning]: CR-02 — waterline attention-lift boundary uses requirement-v2 `index < 50` (applies when deferred UI-05 is restored).
+- [v1.1 Planning]: Scope restoration — UI-05 waterline, UI-06 add-after-auto-open, and REG-10 directory availability are restored into v1.1 Active scope (superseding v1.0 CR-01 deferral bullets below for these three items); CR-02 `index < 50` is now live scope; orphan `expanded` cleanup is authorized only as an independent maintenance API/UI, never inside ordinary `remove` (Locked ADR unchanged).
+- [v1.1 Planning]: `@` short paths (MENT-01..08 / A8) remain Closed / won't do (condition not met per spike 261230-jnp on pinned Rune `591bc516`); excluded from v1.1 implementation.
+- [v1.1 Planning]: Global `AGENTS.md` no-`git add`/no-`git commit` rule applies to new-milestone and phase work unless the user explicitly instructs otherwise; planning artifacts are left in the working tree. Phase numbering continues at Phase 6.
+- [v1.0 Planning — superseded for UI-05/UI-06/REG-10/orphan maintenance in v1.1]: Locked ADR — only first valid removal of an existing visible record sets `removedAt`, clears its own `expanded` key, reports changed, and writes; repeated removal/unregistrable path/no matching record (incl. orphan `expanded` key) is full no-op (Locked ADR rule itself still active; "no orphan cleanup API/UI this round" was v1.0-only).
+- [v1.0 Planning — CR-01 deferrals lifted for UI-06/UI-05/REG-10 in v1.1]: CR-01 governed v1.0 scope only; D2 `@` short paths now closed/won't do.
+- [v1.1 Planning]: CR-02 — waterline attention-lift boundary uses requirement-v2 `index < 50` (active requirement in v1.1).
 - [Planning]: CR-03 — copy/undo uses HIST-01..05 regression-verify-only semantics over existing official capability; no reimplementation.
 - [Planning]: A-1 Open tabs strip was an approved contract exception revising REG-05/UI-01 empty state; **superseded by quick task 261229-w80** which removed the strip from the custom sidebar. P1/D6 hydration gate and P2/D7 official read-only status projection approved.
 - [Quick 261229-w80]: Removed the A-1 "Open tabs / 已打开标签" flat strip from the custom sidebar after live visual review showed it displaced the workspace-grouped tree; custom list now renders only registered workspaces and nested sessions, with empty state + Add local folder directly visible. Rebuilt isolated local Windows installer (`1be5c9fe...`), uncommitted.
@@ -92,44 +110,43 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 
 ### Pending Todos
 
-- Complete remaining attended/manual real-host items and record them in Phase 5 acceptance/gate artifacts; see `.planning/phases/03-registry-sidebar-interactions-persistence/03-REAL-HOST-GATE.md` §8 and Phase 4 deferred items.
+- Complete remaining attended/manual real-host items in v1.1 acceptance (carry-over gate archives at `.planning/milestones/v1.0-phases/03-registry-sidebar-interactions-persistence/03-REAL-HOST-GATE.md` §8, `.planning/milestones/v1.0-phases/05-retained-scope-acceptance-hist-regression/05-REAL-HOST-GATE.md`, and Phase 4 deferred items). Human-attended rows must remain `pending (manual/human-attended)` until a human participates.
 
 ### Blockers/Concerns
 
-- None blocking for Phase 5 planning/execution. Carried real-host limitations (non-blocking, record honestly as pending/blocked in Phase 5): Windows/wasm `HostPlatform` Linux-fallback path-registration limitation; attended manual visual/theme/RTL/dialog/Toast/rapid-stress acceptance; `BootedDirty` early-edit-before-Ready (code-audit/Story only); IN-03 late-content-growth auto-retry (saved offset preserved, no auto retry observed).
-- Phase 04 code review advisory findings open (non-blocking): WR-01/WR-02/WR-03 (04-01), WR-04 (poll_focus_restore per-poll `registry_mut()` invalidates sidebar region cache each tick), WR-05/WR-06 (04-02), IN-01/IN-02/IN-04; see `04-REVIEW-DISPOSITION.md`.
+- None blocking v1.1 requirements/roadmap. Known evaluation items in scope: Windows/wasm `HostPlatform` Linux-fallback path-registration limitation, Web Phase 4 projection, `BootedDirty` early-edit-before-Ready timing, and 03-IN-03 scroll late-content-growth auto-retry decision/fix.
+- Human-attended real-host items (visual/theme/RTL/high-contrast/reduced-motion/narrow/dialog/Toast/Inbox/rapid-stress and live HIST-01..05 flows) cannot be closed by Story, code audit, or synthetic-attendance observations alone.
+- Phase 04 review dispositions WR-01..WR-06 and IN-01..IN-04 open on record (04-IN-03 `:` prefix code path already exact-matched by 04-02 — verify and close disposition; see `.planning/milestones/v1.0-phases/04-session-projection-status-relative-time/04-REVIEW-DISPOSITION.md`).
 
 ### Quick Tasks Completed
 
 | # | Description | Date | Commit | Status | Directory |
 |---|-------------|------|--------|--------|-----------|
 | 261229-w80 | Remove A-1 open-tabs strip from custom sidebar; restore workspace-grouped tree matching requirement.md and reference images | 2026-12-29 | — | complete | [261229-w80-remove-a-1-open-tabs-strip-from-custom-s](./quick/261229-w80-remove-a-1-open-tabs-strip-from-custom-s/) |
+| 261230-jnp | Read-only @ short path display-layer spike on pinned Rune 591bc516 (conditional feasibility; see summary) | 2026-12-30 | — | complete | [261230-jnp-short-path-display-layer-feasibility-spi](./quick/261230-jnp-short-path-display-layer-feasibility-spi/) |
 
 ## Deferred Items
 
-Items acknowledged and deferred for this round:
+Items acknowledged from v1.0 (UI-05, UI-06, REG-10, and independent orphan `expanded` maintenance were removed from this table on 2026-12-30 because v1.1 restores them into Active scope):
 
 | Category | Item | Status | Deferred At | Milestone |
 |----------|------|--------|-------------|-----------|
-| `@` short paths | MENT-01..08 / A8 (incl. `REQ-file-mention-short-path`), spike gate on pinned Rune TextEdit | Deferred (D2 / CR-01) | 2026-12-27 | current round |
-| Add-after-auto-open | UI-06 / A10 (incl. `REQ-add-open-auto-flow`, `REQ-add-open-state-machine`); add/restore auto-expand retained | Deferred (D3 / CR-01) | 2026-12-27 | current round |
-| Session waterline | UI-05 / A11 part; boundary `index < 50` when restored; current round renders loaded sessions up to 50 directly | Deferred (D4 / CR-01) | 2026-12-27 | current round |
-| Directory availability | REG-10 / A11 part (probe + unavailable state); host failure feedback remains | Deferred (D5 / CR-01) | 2026-12-27 | current round |
-| Expanded key maintenance | Orphan `expanded` key cleanup API/UI (locked ADR Deferred, not part of ordinary `remove`) | Deferred (ADR) | 2026-12-27 | current round |
-| debug_sessions | session-list-event-flush-idle | diagnosed | 2026-12-29 | v1.0 |
-| debug_sessions | session-row-focus-fallback-target | root_cause_found | 2026-12-29 | v1.0 |
-| uat_gaps | 04/04-UAT.md | diagnosed | 2026-12-29 | v1.0 |
+| debug_sessions | session-list-event-flush-idle | diagnosed (occlusion/harness artifact per 04-UAT reconciliation; verify record) | 2026-12-29 | v1.0 |
+| debug_sessions | session-row-focus-fallback-target | root_cause_found (G-04-4 closed in 04-02; reconcile 04-UAT record) | 2026-12-29 | v1.0 |
+| uat_gaps | 04/04-UAT.md | diagnosed (reconcile in v1.1 bookkeeping) | 2026-12-29 | v1.0 |
+
+### Closed / Won't Do
+
+| Item | Decision | Date | Reason |
+|------|----------|------|--------|
+| `@` short paths (MENT-01..08 / A8, `REQ-file-mention-short-path`) | Closed / won't do | 2026-12-30 | Pinned Rune `591bc516` lacks per-pill display-label/help APIs; `display_pills` drops length-changed pills (`rune-edit/src/display.rs:404-407`). Spike 261230-jnp report in `.planning/quick/261230-jnp-short-path-display-layer-feasibility-spi/`; recorded in `TODOS.md`; no implementation started. |
 
 ## Session Continuity
 
-Last session: 2026-12-28T16:55:11.972Z
-Stopped at: Phase 05 complete — all phases complete
+Last session: 2026-12-30T08:26:17.716Z
+Stopped at: v1.1 roadmap created (Phases 6–12; 61/61 requirements mapped)
 Resume file: None
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
-
-## Operator Next Steps
-
-- Start the next milestone with /gsd-new-milestone
+- v1.1 roadmap created and awaiting approval; then run `/gsd-discuss-phase 6` (no phase number reset; per global rule no git add/commit unless explicitly authorized; no git add/commit was performed during roadmap creation).

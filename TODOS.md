@@ -2,18 +2,6 @@
 
 ## CEO Review deferred items
 
-### Slice 3 `@` short path and mention display/copy contract
-
-**What:** Add `@` path shortening in composer pills and sent-message mention badges while keeping full paths on the wire, in persistence, tooltips, copy, Undo/Redo, IME and cursor selections.
-
-**Why:** Long `@` paths crowd the composer; original requirement.md §2.4 asks for shorter display without changing model input or stored messages.
-
-**Context:** Deferred from the workspace-registry-v2 plan by CEO review decision D2 (user chose Defer). The plan Stage 3 remains the behavioral source: MENT-01..08, requirement-v2 A8. Re-entry gate: first run the pinned Rune `TextEdit` display-replacement / `pill_copy_text` / `pill_style` spike on `anomalyco/rune` rev `591bc516d500b169855c176a50eab40f38c11dec`; verify full-path wire/submit/copy/Undo/IME/cursor behavior and message selection-copy atomicity before full implementation. Do not weaken data integrity or write short labels to protocol/server state.
-
-**Effort:** L
-**Priority:** P2
-**Depends on:** Pinned Rune spike Go decision; Slice 0–2 core sidebar stable
-
 ### UI-06 add-after-auto-open state machine
 
 **What:** After adding or restoring a workspace, automatically expand it and open its most recent session, or a new draft in that directory when there are no sessions.
@@ -49,3 +37,15 @@
 **Effort:** M
 **Priority:** P2
 **Depends on:** Slice 0–2 host directory listing capability and server-scope lifecycle
+
+## Closed / won't do
+
+### Slice 3 `@` short path and mention display/copy contract — closed 2026-12-30
+
+**Decision:** Won't do under the pinned Rune `591bc516d500b169855c176a50eab40f38c11dec` constraint; not deferred to a future round.
+
+**Reason (spike 261230-jnp):** Pinned Rune `591bc51` lacks a per-pill display-label and per-pill help/title API. `display_pills` drops a `Mark::Pill` when its displayed byte length differs from the model range (`rune-edit/src/display.rs:404-407`), so replacing a full `@path` with a shorter label removes the existing pill chip/icon/style and violates MENT-02/03. A compromise (short label as pill text, full path kept in pill id) would make draft offsets short-label-relative and still lacks per-pill tooltip/data-path; strict compliance needs an upstream Rune capability.
+
+**Report:** `.planning/quick/261230-jnp-short-path-display-layer-feasibility-spi/261230-jnp-SUMMARY.md`
+
+**Status:** Closed / won't do; no implementation started.

@@ -3,8 +3,8 @@
 //! write reaches real storage, and this is not real-host SQLite/localStorage persistence evidence.
 
 use opencode_feature_workspace_registry::{
-    HostPlatform, RegistryStatus, RegistryStatusCandidates, WorkspaceRegistry, default_title,
-    directory_key, install, normalize_directory, registrable, time,
+    HostPlatform, RegistryStatus, RegistryStatusCandidates, SessionEvent, WorkspaceRegistry,
+    default_title, directory_key, install, normalize_directory, registrable, time,
 };
 use opencode_kit::servers::ServerScope;
 use rune::{El, col, el, row, text};
@@ -30,6 +30,9 @@ thread_local! {
         const { std::cell::Cell::new(None) };
     /// Story-only transition fixture: 0 working, 1 unread after finish, 2 idle after read-clear.
     static STATUS_STAGE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+    /// Variant-6 feature `session_event` trace: root Created, child Created, root Activity, child Activity.
+    static ACTIVITY_DIRTY_TRACE: std::cell::Cell<Option<[bool; 4]>> =
+        const { std::cell::Cell::new(None) };
 }
 
 fn record_operation(label: &'static str, changed: bool) -> bool {
@@ -211,9 +214,11 @@ fn first_visible(s: &App) -> Option<String> {
 fn reset(s: &mut App) {
     LAST_OPERATION.set(None);
     STATUS_STAGE.set(0);
+    ACTIVITY_DIRTY_TRACE.set(None);
     s.settings.new_navigation.mode = crate::settings::new_navigation::NavMode::Registry;
     let platform = s.host_platform();
     let alpha = normalized(s, "alpha");
+    let alpha_for_trace = alpha.clone();
     let beta = normalized(s, "beta");
     let gamma = normalized(s, "gamma");
     let alpha_key = directory_key(&alpha, platform);
@@ -330,6 +335,42 @@ fn reset(s: &mut App) {
     };
     let scope = active_scope(s);
     install(s, scope, &value);
+    if *s.fixture_run.variant == 6 {
+        let root_created = opencode_feature_workspace_registry::session_event(
+            s,
+            SessionEvent::Created {
+                id: "ses_p6_trace_root".to_owned(),
+                parent_id: None,
+                directory: alpha_for_trace.clone(),
+            },
+        );
+        let child_created = opencode_feature_workspace_registry::session_event(
+            s,
+            SessionEvent::Created {
+                id: "ses_p6_trace_child".to_owned(),
+                parent_id: Some("ses_p6_trace_root".to_owned()),
+                directory: alpha_for_trace.clone(),
+            },
+        );
+        let activity_root = opencode_feature_workspace_registry::session_event(
+            s,
+            SessionEvent::Activity {
+                id: "ses_p6_trace_root".to_owned(),
+            },
+        );
+        let activity_child = opencode_feature_workspace_registry::session_event(
+            s,
+            SessionEvent::Activity {
+                id: "ses_p6_trace_child".to_owned(),
+            },
+        );
+        ACTIVITY_DIRTY_TRACE.set(Some([
+            root_created,
+            child_created,
+            activity_root,
+            activity_child,
+        ]));
+    }
 }
 
 fn install_damaged_expanded(s: &mut App) {
@@ -465,7 +506,10 @@ fn view(s: &App, p: &Pal) -> El {
             .color(p.text),
         )
         .child(
-            text(format!("Persisted value\n{last_operation}\n{document}")).color(p.muted),
+            text(format!(
+                "Candidate document (in-memory, persists() == false)\n{last_operation}\n{document}"
+            ))
+            .color(p.muted),
         )
         .child(text(format!("Path boundaries\n{path_boundaries}")).color(p.faint))
         .child(
@@ -474,11 +518,19 @@ fn view(s: &App, p: &Pal) -> El {
         )
         .child(text(format!("Storage keys\n{storage}")).color(p.faint));
     if *s.fixture_run.variant == 6 {
+        let [root_created, child_created, activity_root, activity_child] =
+            ACTIVITY_DIRTY_TRACE.get().unwrap_or([false; 4]);
         root = root
             .child(status_time_observations(s, p))
             .child(
                 text(format!("Relative time boundaries\n{}", time_boundaries(now)))
                     .color(p.faint),
+            )
+            .child(
+                text(format!(
+                    "Session event dirty trace\nroot created: {root_created}; child created: {child_created}; activity root (dirty owning root row): {activity_root}; activity child (not indexed): {activity_child}\nFeature session_event on an in-memory fixture (persists() == false); adapter root_of child-to-root mapping is covered separately by code audit and real-host observation."
+                ))
+                .color(p.faint),
             );
     }
     root.child(
@@ -518,16 +570,16 @@ fn status_time_observations(s: &App, p: &Pal) -> El {
             RegistryStatusCandidates::new(false, false, false, false, false),
         ),
         (
-            "muted: failed + unread masked",
-            RegistryStatusCandidates::new(false, false, false, false, false),
+            "muted projection: raw failed + unread masked",
+            RegistryStatusCandidates::project(true, false, false, false, true, true),
         ),
         (
-            "muted: approval preserved",
-            RegistryStatusCandidates::new(false, true, false, false, false),
+            "muted projection: approval preserved (raw approval)",
+            RegistryStatusCandidates::project(false, true, false, false, false, true),
         ),
         (
-            "muted: working preserved",
-            RegistryStatusCandidates::new(false, false, false, true, false),
+            "muted projection: working preserved (raw working)",
+            RegistryStatusCandidates::project(false, false, false, true, false, true),
         ),
     ];
     let mut panel = col()
@@ -590,7 +642,7 @@ fn status_time_observations(s: &App, p: &Pal) -> El {
             ),
     );
     panel.child(
-        text("Muted candidate sets: adapter masks failed/unread; approval/input/working follow official semantics.")
+        text("Muted scenarios call the shared pure `RegistryStatusCandidates::project(..., muted=true)` with raw failed/unread candidates; the adapter's official preference lookup is outside Story; approval/input/working follow official semantics preserved by the helper.")
             .color(p.faint),
     )
 }

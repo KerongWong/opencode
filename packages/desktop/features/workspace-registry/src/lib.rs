@@ -20,6 +20,8 @@ pub mod time;
 pub mod view;
 
 mod actions;
+pub(crate) mod focus;
+pub(crate) mod session_cache;
 pub use actions::*;
 
 pub use host::{
@@ -342,8 +344,6 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bo
             scope_state.focus_restore = SessionFocusRestore::Idle;
             focus_reset = true;
         }
-        scope_state.focus_clock = 0.0;
-        scope_state.focus_user_input = false;
         let mut store = scope_state.sessions.borrow_mut();
         if !store.is_empty() {
             store.clear();
@@ -351,7 +351,7 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bo
         }
     }
     if focus_reset {
-        tx.cancel_wake(crate::row_view::SESSION_FOCUS_WAKE_KEY);
+        tx.cancel_wake(crate::focus::SESSION_FOCUS_WAKE_KEY);
         changed = true;
     }
     changed
@@ -422,11 +422,9 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool
                 scope_state.focus_restore = SessionFocusRestore::Idle;
                 focus_reset = true;
             }
-            scope_state.focus_clock = 0.0;
-            scope_state.focus_user_input = false;
         }
         if focus_reset {
-            tx.cancel_wake(crate::row_view::SESSION_FOCUS_WAKE_KEY);
+            tx.cancel_wake(crate::focus::SESSION_FOCUS_WAKE_KEY);
         }
         changed = true;
     }
@@ -443,15 +441,15 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool
     if matches!(host.registry().drag, DragState::Dropped { .. }) {
         let _ = drag_step(&mut host.registry_mut().drag, DragEvent::Flush);
     }
-    changed |= crate::row_view::poll_focus_restore(host, now, tx);
+    changed |= crate::focus::poll_focus_restore(host, now, tx);
     changed
 }
 
 /// Runs the hydration/persist poll with an empty transaction, for startup/setup hooks where no
 /// frame transaction exists yet.
-pub fn prepare(host: &mut dyn WorkspaceRegistryHost) -> bool {
+pub fn prepare(host: &mut dyn WorkspaceRegistryHost, now: f64) -> bool {
     let mut tx = Tx::default();
-    poll(host, 0.0, &mut tx)
+    poll(host, now, &mut tx)
 }
 
 /// Official UID order for NavSurface::Registry: each rendered workspace's session UIDs in tree

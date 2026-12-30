@@ -1,19 +1,15 @@
-//! Feature-owned session projection cache, lazy per-row loading, incremental event handling and
-//! focus-loss restoration (UI-03, STAT-04/06/07). No Rune widgets live here; render only reads
-//! cached `Rc` slices and never calls `host.session_rows`.
+//! Feature-owned per-frame session loading, incremental event handling and reconnect reloads
+//! (UI-03, STAT-04/06/07). Cache state and bounded eviction live in `session_cache.rs`; no Rune
+//! widgets live here, and render only reads cached `Rc` slices without calling `host.session_rows`.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::rc::Rc;
 
-use opencode_kit::servers::{ServerKey, ServerScope};
+use opencode_kit::servers::ServerScope;
 
 use crate::host::{RegistrySession, WorkspaceRegistryHost};
 use crate::path::{HostPlatform, directory_key};
 use crate::project;
-
-const MAX_SESSION_INDEX: usize = 4096;
-const MAX_TOMBSTONES: usize = 256;
-const MAX_DIRECTORY_ENTRIES: usize = 256;
+pub(crate) use crate::session_cache::{ReloadState, RowLoad, SessionStore};
 
 /// Read-only session event DTO mapped by the thin adapter from official stream events. All
 /// matching/coalescing/deletion ordering lives in the feature.
@@ -43,278 +39,6 @@ pub enum SessionEvent {
     Activity {
         id: String,
     },
-}
-
-/// Explicit per-directory lazy-load state. `Requested` keeps the previous snapshot (empty before
-/// the first load) so render stays non-blocking while the single in-flight request resolves.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum RowLoad {
-    Unloaded,
-    Requested {
-        attempt: u64,
-        stamp: u64,
-        rows: Rc<[RegistrySession]>,
-    },
-    Loaded {
-        stamp: u64,
-        rows: Rc<[RegistrySession]>,
-    },
-}
-
-impl RowLoad {
-    pub(crate) fn rows(&self) -> Option<&Rc<[RegistrySession]>> {
-        match self {
-            Self::Unloaded => None,
-            Self::Requested { rows, .. } | Self::Loaded { rows, .. } => Some(rows),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum ReloadState {
-    #[default]
-    Idle,
-    Pending,
-}
-
-pub(crate) struct SessionStore {
-    pub(crate) server: Option<ServerKey>,
-    pub(crate) entries: BTreeMap<String, RowLoad>,
-    /// Bounded `session_id -> directory_key` index for pure-ID and activity events.
-    pub(crate) row_index: BTreeMap<String, String>,
-    /// Bounded deleted-ID tombstones recorded before scheduling a refresh.
-    pub(crate) tombstones: BTreeMap<String, u64>,
-    /// Coalesced pending dirty rows for the current frame/batch.
-    pub(crate) dirty: BTreeSet<String>,
-    pub(crate) next_attempt: u64,
-    pub(crate) epoch: u64,
-    /// Bumped whenever cached rows change so spelling adoption retries on new data.
-    pub(crate) rows_generation: u64,
-    pub(crate) reload: ReloadState,
-    empty: Rc<[RegistrySession]>,
-}
-
-impl Default for SessionStore {
-    fn default() -> Self {
-        Self {
-            server: None,
-            entries: BTreeMap::new(),
-            row_index: BTreeMap::new(),
-            tombstones: BTreeMap::new(),
-            dirty: BTreeSet::new(),
-            next_attempt: 1,
-            epoch: 1,
-            rows_generation: 1,
-            reload: ReloadState::Idle,
-            empty: Rc::from(Vec::new()),
-        }
-    }
-}
-
-impl SessionStore {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.server.is_none()
-            && self.entries.is_empty()
-            && self.row_index.is_empty()
-            && self.tombstones.is_empty()
-            && self.dirty.is_empty()
-            && self.reload == ReloadState::Idle
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.server = None;
-        self.entries.clear();
-        self.row_index.clear();
-        self.tombstones.clear();
-        self.dirty.clear();
-        self.next_attempt = self.next_attempt.wrapping_add(1).max(1);
-        self.epoch = self.epoch.wrapping_add(1).max(1);
-        self.rows_generation = self.rows_generation.wrapping_add(1).max(1);
-        self.reload = ReloadState::Idle;
-    }
-
-    fn empty_rows(&self) -> Rc<[RegistrySession]> {
-        Rc::clone(&self.empty)
-    }
-
-    fn bump_rows(&mut self) {
-        self.rows_generation = self.rows_generation.wrapping_add(1).max(1);
-    }
-
-    fn next_attempt(&mut self) -> u64 {
-        let attempt = self.next_attempt;
-        self.next_attempt = self.next_attempt.wrapping_add(1).max(1);
-        attempt
-    }
-
-    fn ensure_server(&mut self, server: &ServerKey) -> bool {
-        if self.server.as_ref() == Some(server) {
-            return false;
-        }
-        self.clear();
-        self.server = Some(server.clone());
-        true
-    }
-
-    pub(crate) fn rows_for(&self, key: &str) -> Rc<[RegistrySession]> {
-        match self.entries.get(key) {
-            Some(RowLoad::Requested { rows, .. }) | Some(RowLoad::Loaded { rows, .. }) => {
-                Rc::clone(rows)
-            }
-            _ => self.empty_rows(),
-        }
-    }
-
-    fn request_row(&mut self, key: &str) {
-        let state = self.entries.get(key).cloned().unwrap_or(RowLoad::Unloaded);
-        match state {
-            RowLoad::Unloaded => {
-                let attempt = self.next_attempt();
-                let rows = self.empty_rows();
-                self.entries.insert(
-                    key.to_owned(),
-                    RowLoad::Requested {
-                        attempt,
-                        stamp: 0,
-                        rows,
-                    },
-                );
-                self.dirty.remove(key);
-            }
-            RowLoad::Loaded { stamp, rows } => {
-                let attempt = self.next_attempt();
-                self.entries.insert(
-                    key.to_owned(),
-                    RowLoad::Requested {
-                        attempt,
-                        stamp,
-                        rows,
-                    },
-                );
-                self.dirty.remove(key);
-            }
-            RowLoad::Requested { attempt, stamp, rows } => {
-                if self.dirty.remove(key) {
-                    let attempt = self.next_attempt();
-                    self.entries.insert(
-                        key.to_owned(),
-                        RowLoad::Requested {
-                            attempt,
-                            stamp,
-                            rows,
-                        },
-                    );
-                } else {
-                    let _ = attempt;
-                }
-            }
-        }
-        self.trim_directory_entries();
-    }
-
-    fn cancel_request(&mut self, key: &str) {
-        let Some(load) = self.entries.get(key).cloned() else {
-            return;
-        };
-        let RowLoad::Requested { stamp, rows, .. } = load else {
-            return;
-        };
-        if rows.is_empty() {
-            self.entries.insert(key.to_owned(), RowLoad::Unloaded);
-        } else {
-            self.entries.insert(key.to_owned(), RowLoad::Loaded { stamp, rows });
-            self.dirty.insert(key.to_owned());
-        }
-    }
-
-    fn trim_directory_entries(&mut self) {
-        while self.entries.len() > MAX_DIRECTORY_ENTRIES {
-            let Some(first) = self.entries.keys().next().cloned() else {
-                break;
-            };
-            self.entries.remove(&first);
-        }
-    }
-
-    fn trim_tombstones(&mut self) {
-        while self.tombstones.len() > MAX_TOMBSTONES {
-            let Some(first) = self.tombstones.keys().next().cloned() else {
-                break;
-            };
-            self.tombstones.remove(&first);
-        }
-    }
-
-    fn index_session(&mut self, id: &str, key: &str) {
-        if id.is_empty() || key.is_empty() {
-            return;
-        }
-        self.row_index.insert(id.to_owned(), key.to_owned());
-        while self.row_index.len() > MAX_SESSION_INDEX {
-            let Some(first) = self.row_index.keys().next().cloned() else {
-                break;
-            };
-            self.row_index.remove(&first);
-        }
-    }
-
-    fn remove_from_rows(&mut self, key: &str, id: &str) -> bool {
-        let Some(load) = self.entries.get(key).cloned() else {
-            return false;
-        };
-        match load {
-            RowLoad::Loaded { stamp, rows } => {
-                if !rows.iter().any(|row| row.id == id) {
-                    return false;
-                }
-                let filtered: Vec<RegistrySession> =
-                    rows.iter().filter(|row| row.id != id).cloned().collect();
-                self.entries.insert(
-                    key.to_owned(),
-                    RowLoad::Loaded {
-                        stamp,
-                        rows: Rc::from(filtered),
-                    },
-                );
-                self.bump_rows();
-                true
-            }
-            RowLoad::Requested { attempt, stamp, rows } => {
-                if !rows.iter().any(|row| row.id == id) {
-                    return false;
-                }
-                let filtered: Vec<RegistrySession> =
-                    rows.iter().filter(|row| row.id != id).cloned().collect();
-                self.entries.insert(
-                    key.to_owned(),
-                    RowLoad::Requested {
-                        attempt,
-                        stamp,
-                        rows: Rc::from(filtered),
-                    },
-                );
-                self.bump_rows();
-                true
-            }
-            RowLoad::Unloaded => false,
-        }
-    }
-
-    fn apply_created(&mut self, id: &str, key: &str) {
-        self.tombstones.remove(id);
-        self.index_session(id, key);
-        self.dirty.insert(key.to_owned());
-    }
-
-    fn apply_deleted(&mut self, id: &str, key: &str) {
-        self.epoch = self.epoch.wrapping_add(1).max(1);
-        self.tombstones.insert(id.to_owned(), self.epoch);
-        self.trim_tombstones();
-        self.row_index.remove(id);
-        self.remove_from_rows(key, id);
-        self.dirty.insert(key.to_owned());
-        self.bump_rows();
-    }
 }
 
 fn visible_keys(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, platform: HostPlatform) -> Option<HashSet<String>> {
@@ -377,7 +101,8 @@ pub(crate) fn expanded_changed(
             }
         };
         if should_request {
-            store.request_row(key);
+            let protected: HashSet<String> = HashSet::from([key.to_owned()]);
+            store.request_row(key, &protected);
         }
     } else if matches!(store.entries.get(key), Some(RowLoad::Requested { .. })) {
         store.cancel_request(key);
@@ -430,10 +155,8 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
                     return false;
                 }
                 store
-                    .row_index
-                    .get(&id)
-                    .filter(|key| visible.contains(*key))
-                    .cloned()
+                    .dir_for_session(&id)
+                    .filter(|key| visible.contains(key))
             };
             let Some(key) = matched else {
                 return false;
@@ -462,10 +185,8 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
                     return false;
                 }
                 store
-                    .row_index
-                    .get(&id)
-                    .filter(|key| visible.contains(*key))
-                    .cloned()
+                    .dir_for_session(&id)
+                    .filter(|key| visible.contains(key))
             };
             let Some(key) = matched else {
                 return false;
@@ -479,6 +200,7 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
                 return false;
             }
             store.dirty.insert(key);
+            store.touch_row_index(&id);
             true
         }
         SessionEvent::Moved { id, directory } => {
@@ -491,7 +213,7 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
                 if store.server.as_ref() != Some(&server) {
                     None
                 } else {
-                    store.row_index.get(&id).cloned()
+                    store.dir_for_session(&id)
                 }
             };
             let old_visible = old_key
@@ -522,8 +244,8 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
     }
 }
 
-/// Reconnect notification: clears active-scope session caches/maps/tombstones and schedules one
-/// full-table reload of all visible workspace directories without any availability probe.
+/// Reconnect notification: clears active-scope session caches/maps/tombstones and schedules a
+/// reload of the active scope's expanded rows without any availability probe.
 pub fn session_reconnected(host: &mut dyn WorkspaceRegistryHost) -> bool {
     if !host.registry_enabled() || !host.registry().scopes.contains_key(&host.active_scope()) {
         return false;
@@ -544,37 +266,40 @@ pub fn session_reconnected(host: &mut dyn WorkspaceRegistryHost) -> bool {
     true
 }
 
-/// Flushes requested/dirty row loads once per frame with scope/generation/server/attempt/tombstone
-/// guards. The host snapshot is synchronous today; the guards keep an async reply path safe.
+/// Flushes requested/dirty row loads once per frame.
+///
+/// `session_rows` is a synchronous, non-reentrant `&self` read today, so only the pre-group
+/// `tombstone_ids` filter and `epoch` tombstone values are live guards; direct guards after the
+/// fetch are intentionally absent. If the host snapshot ever becomes asynchronous, restore
+/// scope, generation, server and epoch re-checks plus request attempt tokens before applying
+/// completions.
 pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
     let scope = host.active_scope();
     let server = host.active_server();
     let platform = host.host_platform();
-    let Some(scope_generation) = host.registry().scope_generation(&scope) else {
-        return false;
-    };
-    let (visible, expanded) = {
+    // `visible_set` is the retention domain for cached entries/index rows; request, dirty-refresh,
+    // stamp-refresh and collapsed-request cancellation use the load domain. Phase 6 keeps that
+    // load domain on expanded visible rows; Phase 8 will switch this seam to `open`/`row_open`.
+    let (visible_set, expanded) = {
         let Some(scope_state) = host.registry().scopes.get(&scope) else {
             return false;
         };
         let Some(doc) = scope_state.phase.document() else {
             return false;
         };
-        let mut visible: Vec<String> = Vec::new();
+        let mut visible_set: HashSet<String> = HashSet::new();
         let mut expanded: HashSet<String> = HashSet::new();
         for entry in doc.visible() {
             let key = directory_key(&entry.directory, platform);
-            if key.is_empty() || visible.contains(&key) {
+            if key.is_empty() || !visible_set.insert(key.clone()) {
                 continue;
             }
             if doc.expanded(&key) {
-                expanded.insert(key.clone());
+                expanded.insert(key);
             }
-            visible.push(key);
         }
-        (visible, expanded)
+        (visible_set, expanded)
     };
-    let visible_set: HashSet<String> = visible.iter().cloned().collect();
     let current_stamp = if expanded.is_empty() {
         None
     } else {
@@ -590,17 +315,16 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
             || matches!(store.reload, ReloadState::Pending)
             || store.entries.keys().any(|key| !visible_set.contains(key))
             || store.dirty.iter().any(|key| !visible_set.contains(key))
-            || store.row_index.values().any(|dir| !visible_set.contains(dir))
             || store
-                .entries
-                .iter()
-                .any(|(key, load)| !expanded.contains(key) && matches!(load, RowLoad::Requested { .. }))
+                .row_index
+                .values()
+                .any(|entry| !visible_set.contains(&entry.dir))
+            || store.entries.iter().any(|(key, load)| {
+                !expanded.contains(key) && matches!(load, RowLoad::Requested { .. })
+            })
             || store.dirty.iter().any(|key| expanded.contains(key))
             || expanded.iter().any(|key| {
-                matches!(
-                    store.entries.get(key),
-                    None | Some(RowLoad::Unloaded) | Some(RowLoad::Requested { .. })
-                )
+                matches!(store.entries.get(key), None | Some(RowLoad::Unloaded))
             })
             || expanded.iter().any(|key| {
                 matches!(
@@ -608,13 +332,11 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
                     Some(RowLoad::Loaded { stamp, .. }) if Some(*stamp) != current_stamp
                 )
             })
+            || store.directory_trim_needed(&expanded)
     };
-    if !needs_work {
-        return false;
-    }
 
     let mut changed = false;
-    {
+    if needs_work {
         let state = host.registry_mut();
         let Some(scope_state) = state.scopes.get_mut(&scope) else {
             return false;
@@ -625,58 +347,64 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
         }
         if store.entries.keys().any(|key| !visible_set.contains(key)) {
             store.entries.retain(|key, _| visible_set.contains(key));
+            store.dir_lru.retain(|key, _| visible_set.contains(key));
             changed = true;
         }
         if store.dirty.iter().any(|key| !visible_set.contains(key)) {
             store.dirty.retain(|key| visible_set.contains(key));
             changed = true;
         }
-        if store.row_index.values().any(|dir| !visible_set.contains(dir)) {
-            store.row_index.retain(|_, dir| visible_set.contains(dir));
+        if store
+            .row_index
+            .values()
+            .any(|entry| !visible_set.contains(&entry.dir))
+        {
+            store
+                .row_index
+                .retain(|_, entry| visible_set.contains(&entry.dir));
             changed = true;
         }
         if matches!(store.reload, ReloadState::Pending) {
             store.reload = ReloadState::Idle;
             store.dirty.clear();
             store.row_index.clear();
-            for key in &visible {
-                store.request_row(key);
+            for key in &expanded {
+                store.request_row(key, &expanded);
             }
             changed = true;
-        } else {
-            let collapsed: Vec<String> = store
-                .entries
-                .iter()
-                .filter(|(key, load)| {
-                    !expanded.contains(*key) && matches!(load, RowLoad::Requested { .. })
-                })
-                .map(|(key, _)| key.clone())
-                .collect();
-            for key in collapsed {
-                store.cancel_request(&key);
+        }
+        let collapsed: Vec<String> = store
+            .entries
+            .iter()
+            .filter(|(key, load)| {
+                !expanded.contains(*key) && matches!(load, RowLoad::Requested { .. })
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
+        for key in collapsed {
+            store.cancel_request(&key);
+            changed = true;
+        }
+        for key in &expanded {
+            let needs_request = match store.entries.get(key) {
+                None | Some(RowLoad::Unloaded) => true,
+                Some(RowLoad::Requested { .. }) => store.dirty.contains(key),
+                Some(RowLoad::Loaded { stamp, .. }) => {
+                    store.dirty.contains(key) || Some(*stamp) != current_stamp
+                }
+            };
+            if needs_request {
+                store.request_row(key, &expanded);
                 changed = true;
             }
-            for key in &expanded {
-                let needs_request = match store.entries.get(key) {
-                    None | Some(RowLoad::Unloaded) => true,
-                    Some(RowLoad::Requested { .. }) => store.dirty.contains(key),
-                    Some(RowLoad::Loaded { .. }) => {
-                        store.dirty.contains(key)
-                            || matches!(
-                                store.entries.get(key),
-                                Some(RowLoad::Loaded { stamp, .. }) if Some(*stamp) != current_stamp
-                            )
-                    }
-                };
-                if needs_request {
-                    store.request_row(key);
-                    changed = true;
-                }
-            }
         }
+        if store.trim_directory_entries(&expanded) {
+            changed = true;
+        }
+        store.shrink_caches_after_bulk_change();
     }
 
-    let (request_attempts, fetch_epoch) = {
+    let requested_keys: Vec<String> = {
         let Some(scope_state) = host.registry().scopes.get(&scope) else {
             return changed;
         };
@@ -684,25 +412,21 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
         if store.server.as_ref() != Some(&server) {
             return changed;
         }
-        let mut attempts = BTreeMap::new();
-        for (key, load) in &store.entries {
-            if let RowLoad::Requested { attempt, .. } = load {
-                attempts.insert(key.clone(), *attempt);
-            }
-        }
-        (attempts, store.epoch)
+        store
+            .entries
+            .iter()
+            .filter(|(key, load)| {
+                expanded.contains(*key) && matches!(load, RowLoad::Requested { .. })
+            })
+            .map(|(key, _)| key.clone())
+            .collect()
     };
-    if request_attempts.is_empty() {
+    if requested_keys.is_empty() {
         return changed;
     }
+
     let fetch_stamp = current_stamp.unwrap_or_else(|| host.session_stamp(&server));
     let rows = host.session_rows(&server);
-    if !host.registry_enabled()
-        || host.active_scope() != scope
-        || host.active_server() != server
-    {
-        return changed;
-    }
     let tombstone_ids: HashSet<String> = {
         let Some(scope_state) = host.registry().scopes.get(&scope) else {
             return changed;
@@ -725,46 +449,27 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
             continue;
         }
         let key = directory_key(&row.directory, platform);
-        if !key.is_empty() && visible_set.contains(&key) {
+        if !key.is_empty() && expanded.contains(&key) {
             snapshot_index.entry(row.id.clone()).or_insert(key);
         }
     }
-    let grouped = project::group_for_directories(&filtered, &visible_set, &server, platform);
+    let grouped = project::group_for_directories(&filtered, &expanded, &server, platform);
     let state = host.registry_mut();
     let Some(scope_state) = state.scopes.get_mut(&scope) else {
         return changed;
     };
-    if scope_state.generation != scope_generation {
-        return changed;
-    }
     let mut store = scope_state.sessions.borrow_mut();
-    if store.server.as_ref() != Some(&server) || store.epoch != fetch_epoch {
-        return changed;
-    }
     let mut applied_keys: BTreeSet<String> = BTreeSet::new();
-    for (key, attempt) in &request_attempts {
-        let current_attempt = match store.entries.get(key) {
-            Some(RowLoad::Requested { attempt, .. }) => Some(*attempt),
-            _ => None,
-        };
-        if current_attempt != Some(*attempt) || !visible_set.contains(key) {
+    for key in &requested_keys {
+        if !expanded.contains(key)
+            || !matches!(store.entries.get(key), Some(RowLoad::Requested { .. }))
+        {
             continue;
         }
-        let rows_for_key = grouped.get(key).cloned().unwrap_or_else(|| store.empty_rows());
-        let rows_for_key = if rows_for_key
-            .iter()
-            .any(|row| store.tombstones.contains_key(&row.id))
-        {
-            Rc::from(
-                rows_for_key
-                    .iter()
-                    .filter(|row| !store.tombstones.contains_key(&row.id))
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            )
-        } else {
-            rows_for_key
-        };
+        let rows_for_key = grouped
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| store.empty_rows());
         store.entries.insert(
             key.clone(),
             RowLoad::Loaded {
@@ -773,10 +478,13 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
             },
         );
         store.dirty.remove(key);
+        store.touch_directory(key);
         applied_keys.insert(key.clone());
     }
     if !applied_keys.is_empty() {
-        store.row_index.retain(|_, dir| !applied_keys.contains(dir));
+        store
+            .row_index
+            .retain(|_, entry| !applied_keys.contains(&entry.dir));
         for (id, dir) in &snapshot_index {
             if applied_keys.contains(dir) && !store.tombstones.contains_key(id) {
                 store.index_session(id, dir);

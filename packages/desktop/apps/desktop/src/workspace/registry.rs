@@ -14,7 +14,7 @@ use opencode_feature_workspace_registry::{
     RegistryStatusCandidates, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, SessionEvent,
     State as RegistryState, WorkspaceRegistryHost,
 };
-use opencode_kernel::{Feature, KernelBuilder, OverlayRegistration, Slot};
+use opencode_kernel::{AppEnv, Feature, KernelBuilder, OverlayRegistration, Slot};
 use opencode_kit::servers::{ServerKey, ServerScope};
 use opencode_ui::palette::Pal;
 use opencode_ui::popup::{Menu, PopupAnchor};
@@ -45,7 +45,8 @@ pub(crate) fn registry_mode(s: &App) -> bool {
 
 /// Syncs the registry hydration/persist gate after a settings/layout change or from startup.
 pub(crate) fn sync(s: &mut App) {
-    let _ = opencode_feature_workspace_registry::prepare(s);
+    let now = s.clock();
+    let _ = opencode_feature_workspace_registry::prepare(s, now);
 }
 
 pub(crate) fn view(s: &App, p: &Pal) -> El {
@@ -161,7 +162,15 @@ fn session_stamp(s: &App, server: &ServerKey) -> u64 {
 /// `ty`/`data` into the read-only feature DTO and never alters official event application or
 /// storage. Returns whether Registry feature state changed (so the window redraws).
 pub(crate) fn on_session_event(s: &mut App, ty: &str, data: &Value, sid: &str) -> bool {
-    if sid.is_empty() {
+    if !registry_mode(s) {
+        return false;
+    }
+    let sid = if sid.is_empty() && ty == "form.created" {
+        data["form"]["sessionID"].as_str().unwrap_or("")
+    } else {
+        sid
+    };
+    if sid.is_empty() || sid == "global" {
         return false;
     }
     let event = match ty {
@@ -210,7 +219,8 @@ pub(crate) fn on_session_event(s: &mut App, ty: &str, data: &Value, sid: &str) -
             if crate::session::events::is_shutdown_interrupt(ty, data) {
                 return false;
             }
-            SessionEvent::Activity { id: sid.to_owned() }
+            let root_sid = s.root_of(sid).to_owned();
+            SessionEvent::Activity { id: root_sid }
         }
         _ => return false,
     };
@@ -245,6 +255,9 @@ fn is_registry_activity_event(ty: &str) -> bool {
 /// Notification-only reconnect hook: clears the active scope's session cache/tombstones and
 /// schedules one full visible-table reload without any availability probe.
 pub(crate) fn on_reconnected(s: &mut App) {
+    if !registry_mode(s) {
+        return;
+    }
     let _ = opencode_feature_workspace_registry::session_reconnected(s);
 }
 
@@ -415,8 +428,8 @@ impl WorkspaceRegistryHost for App {
                 let working = marks.family_busy(root)
                     || marks.working_job(root).is_some()
                     || self.run_expected(root);
-                let failed = !muted && info.outcome_str() == Some("failed");
-                let unread = !muted && (info.unread() || manual_unread);
+                let raw_failed = info.outcome_str() == Some("failed");
+                let raw_unread = info.unread() || manual_unread;
                 RegistrySession {
                     id: info.id.to_string(),
                     uid: crate::tabs::session_uid(server, info.id.as_str()),
@@ -426,8 +439,8 @@ impl WorkspaceRegistryHost for App {
                     directory: info.directory.to_string(),
                     title: info.title.to_string(),
                     activity: recent.time(info),
-                    status: RegistryStatusCandidates::new(
-                        failed, approval, input, working, unread,
+                    status: RegistryStatusCandidates::project(
+                        raw_failed, approval, input, working, raw_unread, muted,
                     ),
                 }
             })

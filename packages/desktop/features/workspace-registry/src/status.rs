@@ -37,6 +37,26 @@ impl RegistryStatusCandidates {
         }
     }
 
+    /// Shared pure mute-mask helper used by the adapter projection and Story observations.
+    /// Muting only masks the failed and unread candidates; approval, input and working pass
+    /// through unchanged. The official preference lookup lives outside this pure helper.
+    pub const fn project(
+        failed: bool,
+        approval: bool,
+        input: bool,
+        working: bool,
+        unread: bool,
+        muted: bool,
+    ) -> Self {
+        Self {
+            failed: failed && !muted,
+            approval,
+            input,
+            working,
+            unread: unread && !muted,
+        }
+    }
+
     /// Picks the highest-priority candidate (`failed > approval > input > working > unread`) or
     /// `Idle` when none are present.
     pub fn resolve(&self) -> RegistryStatus {

@@ -3,26 +3,19 @@
 //! non-interactive empty row.
 
 use opencode_i18n::t;
-use opencode_kit::servers::{ServerKey, ServerScope};
+use opencode_kit::servers::ServerKey;
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
 use opencode_ui::style::single_line_title;
-use rune::{El, KeyEvent, Tx, WakeKey, col, el, row, text};
+use rune::{El, KeyEvent, Tx, col, el, row, text};
 
 use crate::host::{OpenTabInfo, OpenTabKind, RegistrySession, WorkspaceRegistryHost};
-use crate::path::directory_key;
-use crate::state::{
-    DialogState, FocusFrame, MenuState, SessionFocusEffect, SessionFocusEvent,
-    SessionFocusRestore, WakeDirective, session_focus_step,
-};
 use crate::status::{status_label, status_mark};
 use crate::time;
 use crate::view::{UI_SMALL, on_row_key, session_elem_key, take_drag_press};
 
 pub(crate) const SESSION_ROW_H: f32 = 28.0;
 const SESSION_ROW_GAP: f32 = 3.0;
-/// Runtime-unique keyed wake for the bounded post-removal focus-restore follow-ups.
-pub(crate) const SESSION_FOCUS_WAKE_KEY: WakeKey = WakeKey::new(0x7773_6672_3030_3031);
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn session_rows<H: WorkspaceRegistryHost + 'static>(
@@ -110,7 +103,7 @@ pub(crate) fn session_rows<H: WorkspaceRegistryHost + 'static>(
             })
             .on_focus_change(move |s: &mut H, focused: bool, tx: &mut Tx| {
                 if !focused {
-                    row_focus_lost(s, tx, &focus_scope, &focus_dir, &focus_elem);
+                    crate::focus::row_focus_lost(s, tx, &focus_scope, &focus_dir, &focus_elem);
                 }
             })
             .child(
@@ -143,170 +136,4 @@ pub(crate) fn session_rows<H: WorkspaceRegistryHost + 'static>(
         list = list.child(row_el);
     }
     list
-}
-
-pub(crate) fn rendered_session_owner(
-    host: &dyn WorkspaceRegistryHost,
-    elem_key: &str,
-) -> Option<(String, String)> {
-    let scope = host.active_scope();
-    let platform = host.host_platform();
-    let doc = host.registry().get(&scope)?;
-    for entry in doc.visible() {
-        let key = directory_key(&entry.directory, platform);
-        if key.is_empty() || !doc.expanded(&key) {
-            continue;
-        }
-        let sessions = host.registry().sessions_for(&scope, &key);
-        for session in sessions.iter() {
-            if session_elem_key(&key, &session.id) == elem_key {
-                return Some((key, elem_key.to_owned()));
-            }
-        }
-    }
-    None
-}
-
-fn visible_directory_keys(host: &dyn WorkspaceRegistryHost) -> Vec<String> {
-    let scope = host.active_scope();
-    let platform = host.host_platform();
-    let Some(doc) = host.registry().get(&scope) else {
-        return Vec::new();
-    };
-    doc.visible()
-        .into_iter()
-        .filter_map(|entry| {
-            let key = directory_key(&entry.directory, platform);
-            (!key.is_empty()).then_some(key)
-        })
-        .collect()
-}
-
-fn apply_focus_effect(tx: &mut Tx, effect: SessionFocusEffect) -> bool {
-    let SessionFocusEffect::Transition { focus, wake } = effect else {
-        return false;
-    };
-    if let Some(target) = focus
-        && tx.focused() != Some(target.as_str())
-    {
-        tx.focus(target, tx.focus_visible());
-    }
-    match wake {
-        WakeDirective::Keep => {}
-        WakeDirective::At(due) => tx.wake_at_key(SESSION_FOCUS_WAKE_KEY, due),
-        WakeDirective::Cancel => tx.cancel_wake(SESSION_FOCUS_WAKE_KEY),
-    }
-    true
-}
-
-/// Per-frame focus tracking and bounded restoration for a disappearing focused session row.
-/// Tracking updates happen once poll sees the focused row; restoration is armed when the tracked
-/// row is no longer rendered (delete/refresh/collapse) and stepped on keyed wake follow-ups.
-pub(crate) fn poll_focus_restore(
-    host: &mut dyn WorkspaceRegistryHost,
-    now: f64,
-    tx: &mut Tx,
-) -> bool {
-    let scope = host.active_scope();
-    let focused = tx.focused().map(str::to_owned);
-    let focus_in_sidebar = tx.focus_within("workspace-registry");
-    let user_input = tx.input_waiting();
-    let dialog_closed = matches!(host.registry().dialog, DialogState::Closed);
-    let menu_closed = matches!(host.registry().menu, MenuState::Closed);
-    let (mut restore, tracked_key) = {
-        let Some(scope_state) = host.registry_mut().scopes.get_mut(&scope) else {
-            return false;
-        };
-        scope_state.focus_clock = now;
-        scope_state.focus_user_input = user_input;
-        let restore = std::mem::replace(&mut scope_state.focus_restore, SessionFocusRestore::Idle);
-        let tracked_key = match &restore {
-            SessionFocusRestore::Tracking { row_elem_key, .. } => Some(row_elem_key.clone()),
-            _ => None,
-        };
-        (restore, tracked_key)
-    };
-    let tracked_present = tracked_key
-        .as_deref()
-        .is_some_and(|key| rendered_session_owner(host, key).is_some());
-    let focused_row = focused
-        .as_deref()
-        .and_then(|key| rendered_session_owner(host, key));
-    let visible_keys = visible_directory_keys(host);
-    let frame = FocusFrame {
-        now,
-        dialog_closed,
-        menu_closed,
-        user_input,
-        focused: focused.as_deref(),
-        focus_in_sidebar,
-        focused_row: focused_row
-            .as_ref()
-            .map(|(dir, row)| (dir.as_str(), row.as_str())),
-        visible_keys: &visible_keys,
-    };
-    let effect = session_focus_step(
-        &mut restore,
-        SessionFocusEvent::Poll { frame, tracked_present },
-    );
-    if let Some(scope_state) = host.registry_mut().scopes.get_mut(&scope) {
-        scope_state.focus_restore = restore;
-    }
-    apply_focus_effect(tx, effect)
-}
-
-fn row_focus_lost<H: WorkspaceRegistryHost>(
-    host: &mut H,
-    tx: &mut Tx,
-    captured_scope: &ServerScope,
-    dir_key: &str,
-    row_elem_key: &str,
-) {
-    if !host.registry_enabled() || host.active_scope() != *captured_scope {
-        return;
-    }
-    let dialog_closed = matches!(host.registry().dialog, DialogState::Closed);
-    let menu_closed = matches!(host.registry().menu, MenuState::Closed);
-    let (mut restore, now, user_input) = {
-        let Some(scope_state) = host.registry_mut().scopes.get_mut(captured_scope) else {
-            return;
-        };
-        (
-            std::mem::replace(&mut scope_state.focus_restore, SessionFocusRestore::Idle),
-            scope_state.focus_clock,
-            scope_state.focus_user_input,
-        )
-    };
-    let focused = tx.focused().map(str::to_owned);
-    let focus_in_sidebar = tx.focus_within("workspace-registry");
-    let focused_row = focused
-        .as_deref()
-        .and_then(|key| rendered_session_owner(host, key));
-    let row_still_rendered = rendered_session_owner(host, row_elem_key).is_some();
-    let visible_keys = visible_directory_keys(host);
-    let frame = FocusFrame {
-        now,
-        dialog_closed,
-        menu_closed,
-        user_input,
-        focused: focused.as_deref(),
-        focus_in_sidebar,
-        focused_row: focused_row
-            .as_ref()
-            .map(|(dir, row)| (dir.as_str(), row.as_str())),
-        visible_keys: &visible_keys,
-    };
-    let effect = session_focus_step(
-        &mut restore,
-        SessionFocusEvent::RowLost {
-            frame,
-            dir_key,
-            row_elem_key,
-            row_still_rendered,
-        },
-    );
-    if let Some(scope_state) = host.registry_mut().scopes.get_mut(captured_scope) {
-        scope_state.focus_restore = restore;
-    }
-    let _ = apply_focus_effect(tx, effect);
 }

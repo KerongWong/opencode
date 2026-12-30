@@ -1,38 +1,48 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.0",
+  "milestone": "v1.1 — Workspace Registry v2 收尾",
   "phases": [
     {
-      "number": "1",
-      "name": "Feature Crate Foundation & Registry Model",
-      "status": "complete"
+      "number": "6",
+      "name": "会话缓存、事件桥与焦点恢复技术债清理",
+      "status": "pending"
     },
     {
-      "number": "2",
-      "name": "Custom Sidebar Layout Mode & Navigation Surface",
-      "status": "complete"
+      "number": "7",
+      "name": "显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝",
+      "status": "pending"
     },
     {
-      "number": "3",
-      "name": "Registry Sidebar Interactions & Persistence",
-      "status": "complete"
+      "number": "8",
+      "name": "REG-10 可用性探针、row_open 统一与关联延期子句",
+      "status": "pending"
     },
     {
-      "number": "4",
-      "name": "Session Projection, Status & Relative Time",
-      "status": "complete"
+      "number": "9",
+      "name": "UI-05 会话水位线与 Show more",
+      "status": "pending"
     },
     {
-      "number": "5",
-      "name": "Retained-Scope Acceptance & HIST Regression",
-      "status": "complete"
+      "number": "10",
+      "name": "UI-06 添加后自动打开显式状态机与边缘 driver",
+      "status": "pending"
+    },
+    {
+      "number": "11",
+      "name": "独立孤立 expanded 维护 API 与 UI 入口",
+      "status": "pending"
+    },
+    {
+      "number": "12",
+      "name": "有界评估、三类/多标签分层验收与单 owner 簿记对账",
+      "status": "pending"
     }
   ],
   "next": {
-    "command": "/gsd-new-milestone",
-    "label": "Start a new milestone",
-    "reason": "All phases complete — start a new milestone"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 7 · 0% · executing"
   },
-  "updated_at": "2026-12-29T02:20:29.879Z"
+  "updated_at": "2026-12-30T09:20:56.450Z"
 }
