@@ -2,44 +2,44 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Workspace Registry v2 收尾
-current_phase: 6
-current_phase_name: 会话缓存、事件桥与焦点恢复技术债清理
-status: executing
-stopped_at: v1.1 roadmap created (Phases 6–12; 61/61 requirements mapped)
-last_updated: "2026-12-30T09:20:56.262Z"
-last_activity: 2026-12-30
-last_activity_desc: Phase 6 execution started
-state_head: 407d76668eb041e2fc5db310d0d7b9ca3561f85d
+current_phase: 8
+current_phase_name: REG-10 可用性探针、row_open 统一与关联延期子句
+status: planning
+stopped_at: "Paused by user: Phase 08 plans 01-04 written (01 validated, 02-04 pending mechanical check); 05-07 not yet written"
+last_updated: "2026-12-30T20:15:05.097Z"
+last_activity: 2026-12-31
+last_activity_desc: Phase 07 complete, transitioned to Phase 8
+state_head: 0fc62d358648b25ae782c53d92b6c606017acd64
 progress:
   total_phases: 7
-  completed_phases: 0
-  total_plans: 4
-  completed_plans: 0
-  percent: 0
+  completed_phases: 2
+  total_plans: 8
+  completed_plans: 8
+  percent: 29
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-30)
+See: .planning/PROJECT.md (updated 2026-12-31)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Phase 6 — 会话缓存、事件桥与焦点恢复技术债清理
+**Current focus:** Phase 8 — REG-10 可用性探针、row_open 统一与关联延期子句
 
 ## Current Position
 
-Phase: 6 (会话缓存、事件桥与焦点恢复技术债清理) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 6
-Last activity: 2026-12-30 — Phase 6 execution started
+Phase: 8 — REG-10 可用性探针、row_open 统一与关联延期子句
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-31 — Phase 07 complete, transitioned to Phase 8
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [███░░░░░░░] 29%
 
 ### v1.1 Phases (6-12)
 
-- [ ] Phase 6: 会话缓存、事件桥与焦点恢复技术债清理
-- [ ] Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝
+- [x] Phase 6: 会话缓存、事件桥与焦点恢复技术债清理
+- [x] Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝
 - [ ] Phase 8: REG-10 可用性探针、row_open 统一与关联延期子句
 - [ ] Phase 9: UI-05 会话水位线与 Show more
 - [ ] Phase 10: UI-06 添加后自动打开显式状态机与边缘 driver
@@ -50,7 +50,7 @@ Progress: [░░░░░░░░░░] 0%
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 6
+- Total plans completed: 14
 - Average duration: 15 min
 - Total execution time: 0.6 hours
 
@@ -63,6 +63,8 @@ Progress: [░░░░░░░░░░] 0%
 | 3 | 1 | 17 min | 17 min |
 | 04 | 2 | - | - |
 | 05 | 1 | - | - |
+| 06 | 4 | - | - |
+| 07 | 4 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: 03-01 (17 min)
@@ -77,6 +79,11 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 02 P01 | 19 min | 3 tasks | 6 files |
 | Phase 03 P01 | 17 min | 3 tasks | 7 files |
 | Phase 04 P01 | 25 min | 3 tasks | 14 files |
+| Phase 06 P04 | 40 min | 3 tasks | 1 files |
+| Phase 07 P01 | 6 min | 2 tasks | 2 files |
+| Phase 07 P02 | 8 min | 3 tasks | 6 files |
+| Phase 07 P03 | 7 min | 2 tasks | 2 files |
+| Phase 07 P04 | 23 min | 3 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -107,6 +114,17 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Phase 04]: Working ring uses static ring on reduced_motion or settled_software; relative time uses Direction::Auto and append_control_description(age) with existing en/zh keys.
 - [Phase 04]: Status & time Story observations use neutral fixtures and are model/Story evidence only (persists false); real-host/visual/live items remain pending/blocked.
 - [Phase 04-02]: Closed G-04-4 via explicit feature-local `SessionFocusRestore` state machine (Idle/Tracking/PendingRestore), commit-time row-loss tracking, bounded 1.5s logical-clock keyed-wake restoration to owning/fallback visible workspace header or empty Add, with dialog/menu/user-intent/scope/disable guards; real-host verified on uncovered window (synthetic-attendance caveat); all edits left uncommitted (zero git add/commit).
+- [Phase 06]: Record only this run's own verified evidence in 04-REVIEW-DISPOSITION.md Source cells, replacing prior interrupted run Source cells (committed in checkpoint 0fc62d3586) that cited an unverified Windows binary SHA and timings
+- [Phase 06]: Close WR-01 skipped and WR-02 through WR-06, IN-02, IN-03 fixed; keep IN-01 open (helper/version cleanup deferred to Phase 11/12) and IN-04 open (Phase 7 ScrollState), with counts open 2, fixed 7, skipped 1, deferred 0, total 10
+- [Phase 06]: On macOS use packages/desktop as cwd for every cargo/script command, bash scripts/guardrails.sh and the two exact web.ps1 -Check constituent commands, and never run cargo test or add tests
+- [Phase 06]: Perform real-host synthetic-attendance WR-02 observation on a native --live window driven by Rune --inspect-socket read-only find/tree plus HTTP form API, isolated RUNE_DIRS_ROOT and isolated server DB/ports under approved external temp, with child spawned after desktop SSE connection so official session.created supplies parent knowledge
+- [Phase 06]: Make zero git add/git commit/branch mutations per root AGENTS.md and plan prohibitions; record commits: 0 and update tracking markdown only via non-git gsd_run query verbs
+- [Phase 06 review-fix]: Code-review `--fix --auto` closed CR-01 (candidate-only trim to 224 matching `directory_trim_needed` so it converges without per-frame slot bumps), WR-01 (`poll` runs focus restore on real frame `tx`; `prepare` runs only focus-free `poll_host_steps` so `PendingRestore` effects are not dropped on `Tx::default()`), WR-02 (`reindex_directories` from rendered `grouped` rows preserving `seq` and assigning new `seq` in ascending activity), WR-03 (full visible-expanded `protected` set); only necessity-only items remain open in `06-REVIEW-DISPOSITION.md` (all uncommitted, zero git add/commit).
+- [Phase 07]: Explicit pure `ScrollState` machine (`scroll.rs`) implements locked `DC-14` Option A (bounded `<=2.0s` logical-clock retry with finite cap; exact `offset != state.saved` for user `Direct`/`Momentum`; `input_waiting()` cancels without persisting clamped offset; `99999` stored `value`/`updated_at` byte-identical; wake `SCROLL_RESTORE_WAKE_KEY` only while restoring on real `tx`).
+- [Phase 07]: Two-stage scheduler: `after_stream` in `DERIVE_TIMELINE` `.after_all(&["tick.stream", "jobs.poll"])` runs `flush_loads` → `sync_spelling` → `scroll::drain` once per frame on real `tx` (mode-off/scope-switch cancel wakes via `pending_scroll_wake_cancel` flushed on real `tx`); `poll` keeps hydration/drag and ends with `focus::poll_focus_restore` on real `tx`; `prepare` stays focus-free on `Tx::default()`.
+- [Phase 07]: `DialogState` 7 exhaustive no-`_` helpers replace scattered variant matches in the 4 close/disabled consumers; `apply_change`/`register_in` clone candidate first (pre-fold `machine_saved`), early-return `false` on `!changed` with zero `registry_mut`/storage write, single commit when changed; `ScopeState.scroll: RefCell<ScrollState>` keeps `ScopeState` out of `PartialEq` doc equality.
+- [Phase 07]: Story variant `7` (`"Scroll restore & retry"`, `v11.rs` + `mod v11;` net +8 lines to 693 raw lines) keeps `VARIANTS[0..=6]`/existing `KEYS` byte-identical; non-`playground/playground-side` Story elements byte-identical for `0..=6` per `07-UI-SPEC.md:450` fallback (Rune sidebar chrome legitimately adds `playground-variant-7` and `playground-trigger-v`); code review `clean` (0 findings) and UI review 23/24 (0 blockers).
+- [Phase 07]: Real-host synthetic-attendance A/B/C (gated by C1) passed on binary SHA `3bf471bf…fe059` (`rh_closure_pass: true`; honest flags `late_growth_observed=false`, C2 `was_in_flight_at_injection=false`, D `tree.reduced_motion=false` recorded); `03` `IN-02`/`IN-03` and `04` `IN-04` closed `fixed` (`IN-01` kept `open`), `DBT-01` marked complete via `requirements.mark-complete`, verification `passed` (43/43 must-haves), zero git commits.
 
 ### Pending Todos
 
@@ -114,9 +132,10 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 
 ### Blockers/Concerns
 
-- None blocking v1.1 requirements/roadmap. Known evaluation items in scope: Windows/wasm `HostPlatform` Linux-fallback path-registration limitation, Web Phase 4 projection, `BootedDirty` early-edit-before-Ready timing, and 03-IN-03 scroll late-content-growth auto-retry decision/fix.
-- Human-attended real-host items (visual/theme/RTL/high-contrast/reduced-motion/narrow/dialog/Toast/Inbox/rapid-stress and live HIST-01..05 flows) cannot be closed by Story, code audit, or synthetic-attendance observations alone.
-- Phase 04 review dispositions WR-01..WR-06 and IN-01..IN-04 open on record (04-IN-03 `:` prefix code path already exact-matched by 04-02 — verify and close disposition; see `.planning/milestones/v1.0-phases/04-session-projection-status-relative-time/04-REVIEW-DISPOSITION.md`).
+- Non-blocking cross-phase fingerprint note (not a blocker): Phase 6 is officially `Complete` in ROADMAP (`4/4`), but `init.manager` reports its old `06-VERIFICATION.md` as `stale` (`phase_complete: false`) solely because Phase 7 legitimately edited 4 files in `06`'s `covered_files` (`lib.rs`, `state.rs`, adapter `registry.rs`, main Story). Phase 6 regression invariants were independently re-verified on the final tree in `07-VERIFICATION.md` (`passed`, 43/43). Later phase verifiers re-verify prior-phase non-regression invariants cumulatively; do NOT re-run Phase 6.
+- None blocking Phase 8–12 progression. Scheduled scope items (owned by specific phases, not blockers): `04-WR-05` `open`/`row_open` reload switch in Phase 8; `BootedDirty`/Web Phase 4/`HostPlatform` bounded evaluations and `03-IN-01`/`04-UAT.md`/`ACC-06` single-owner reconciliation in Phase 12; `04-IN-01` non-attempt helper/`version` cleanup in Phases 11 (code) and 12 (disposition).
+- Open non-blocking review leftovers: `03-REVIEW-DISPOSITION.md` has only `IN-01` open (`open:1, fixed:6`, `IN-02`/`IN-03` closed `fixed` in Phase 7); `04-REVIEW-DISPOSITION.md` has only `IN-01` open (`open:1, fixed:8, skipped:1`, `IN-04` closed `fixed` in Phase 7); `06-REVIEW-DISPOSITION.md` retains only necessity-only `open` rows outside `critical_warning` scope.
+- Human-attended real-host items (visual/theme/RTL/high-contrast/reduced-motion/narrow/dialog/Toast/Inbox/rapid-stress and live HIST-01..05 flows) cannot be closed by Story, code audit, or synthetic-attendance observations alone and stay `pending (manual/human-attended)` for Phase 12 acceptance (non-blocking for code phases).
 
 ### Quick Tasks Completed
 
@@ -143,10 +162,10 @@ Items acknowledged from v1.0 (UI-05, UI-06, REG-10, and independent orphan `expa
 
 ## Session Continuity
 
-Last session: 2026-12-30T08:26:17.716Z
-Stopped at: v1.1 roadmap created (Phases 6–12; 61/61 requirements mapped)
+Last session: 2026-12-30T20:15:04.772Z
+Stopped at: Paused by user: Phase 08 plans 01-04 written (01 validated, 02-04 pending mechanical check); 05-07 not yet written
 Resume file: None
 
 ## Operator Next Steps
 
-- v1.1 roadmap created and awaiting approval; then run `/gsd-discuss-phase 6` (no phase number reset; per global rule no git add/commit unless explicitly authorized; no git add/commit was performed during roadmap creation).
+- `$gsd-autonomous` run active: autonomously progress Phases 7 → 8 → 9 → 10 → 11 → 12 sequentially (smart discuss → UI design contract check → plan → execute → code review/fix → verify → transition; lifecycle audit/complete/cleanup after all phases). Per global `AGENTS.md` and project guardrails: never run `git add`/`git commit`, never add automated tests under `packages/desktop`, keep human-attended items `pending (manual/human-attended)` until a human participates.

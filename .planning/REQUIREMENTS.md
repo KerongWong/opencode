@@ -82,11 +82,11 @@ Requirements for milestone v1.1. Every requirement maps to exactly one roadmap p
 
 ### User-Facing Debt Outcomes & Scroll Decision (DBT)
 
-- [ ] **DBT-01**: Scroll restoration follows the chosen bounded auto-retry policy (`DC-14` Option A) landed with an explicit `ScrollState` enum + pure `step`: after cold start/reload with saved `scrollTop > 0`, if content is initially too short and later grows (`ScrollPos.max`/`source` aware), retry to the saved offset within a bounded logical window (<= 2.0s / finite attempts, keyed wakes only while in flight) without jumping if the user has scrolled (`Direct`/`Momentum`/input immediately cancels) and without ever persisting transient clamped/programmatic offsets; `420` restores once height suffices, `99999` stays byte-identical in storage, unchanged offsets write nothing, writes coalesce <= 1/frame; `03-IN-03`, `04-IN-04`, `03-IN-02` close as fixed only after real-host verification.
-- [ ] **DBT-02**: `WR-02`: `form.created` resolves its session id from `data.form.sessionID` (ignoring empty/`global` sentinels), and activity/permission events on a child session dirty the owning root row without listing child sessions as rows or stuffing `Deleted` onto root; owning root session row reflects current `input`/`working` status and clears correctly per STAT priority in real time matching official tab/session status, without relying on unrelated full sidebar rebuild and without modifying non-Registry modes.
-- [ ] **DBT-03**: `WR-05`: after reconnect and reload, collapsed workspace rows stay collapsed with no pre-fetched/hidden session batches, no stuck loading ghosts, and lazy-load only when expanded; open available rows reload once; repeated fold/unfold and scope switching keep load/dirty/cancel/in-flight sets correctly paired (including cancelled non-empty rows not re-entering `dirty`).
-- [ ] **DBT-04**: `WR-03`/`WR-06`: bounded tombstone/row-index/directory-cache eviction removes by recency/epoch order (never lexicographically smallest keys) with bounded caps and hysteresis, prevents fetch-evict flicker on newly expanded rows, and keeps deleted sessions non-resurrected; unreachable synchronous-host guards are removed while preserving live pre-group tombstone filtering, epoch values, and deletion non-resurrection.
-- [ ] **DBT-05**: `WR-04`/`X-01`: idle or unchanged frames do not bump `WORKSPACE_REGISTRY` slot version or `registry::stamp` and do not rebuild `sidebar-contents`; focus-restore polling reads logical clock/input state without stored implicit fields, fast-exits non-session focus without allocations, and writes the slot only on real state transition; new waterline/availability/add-open scroll bookkeeping follows the same rule (interior non-reactive state for bookkeeping, single reactive commit only on visible change); unused helpers (`with_scroll_top`, unused `entry_for_key`, `version` getter/field keeping JSON `"version"`, duplicate `project::is_visible_row`) and meaningless bindings are removed after verifying zero callers, with zero `#[allow(dead_code)]` and clippy clean.
+- [x] **DBT-01**: Scroll restoration follows the chosen bounded auto-retry policy (`DC-14` Option A) landed with an explicit `ScrollState` enum + pure `step`: after cold start/reload with saved `scrollTop > 0`, if content is initially too short and later grows (`ScrollPos.max`/`source` aware), retry to the saved offset within a bounded logical window (<= 2.0s / finite attempts, keyed wakes only while in flight) without jumping if the user has scrolled (`Direct`/`Momentum`/input immediately cancels) and without ever persisting transient clamped/programmatic offsets; `420` restores once height suffices, `99999` stays byte-identical in storage, unchanged offsets write nothing, writes coalesce <= 1/frame; `03-IN-03`, `04-IN-04`, `03-IN-02` close as fixed only after real-host verification.
+- [x] **DBT-02**: `WR-02`: `form.created` resolves its session id from `data.form.sessionID` (ignoring empty/`global` sentinels), and activity/permission events on a child session dirty the owning root row without listing child sessions as rows or stuffing `Deleted` onto root; owning root session row reflects current `input`/`working` status and clears correctly per STAT priority in real time matching official tab/session status, without relying on unrelated full sidebar rebuild and without modifying non-Registry modes.
+- [x] **DBT-03**: `WR-05`: after reconnect and reload, collapsed workspace rows stay collapsed with no pre-fetched/hidden session batches, no stuck loading ghosts, and lazy-load only when expanded; open available rows reload once; repeated fold/unfold and scope switching keep load/dirty/cancel/in-flight sets correctly paired (including cancelled non-empty rows not re-entering `dirty`).
+- [x] **DBT-04**: `WR-03`/`WR-06`: bounded tombstone/row-index/directory-cache eviction removes by recency/epoch order (never lexicographically smallest keys) with bounded caps and hysteresis, prevents fetch-evict flicker on newly expanded rows, and keeps deleted sessions non-resurrected; unreachable synchronous-host guards are removed while preserving live pre-group tombstone filtering, epoch values, and deletion non-resurrection.
+- [x] **DBT-05**: `WR-04`/`X-01`: idle or unchanged frames do not bump `WORKSPACE_REGISTRY` slot version or `registry::stamp` and do not rebuild `sidebar-contents`; focus-restore polling reads logical clock/input state without stored implicit fields, fast-exits non-session focus without allocations, and writes the slot only on real state transition; new waterline/availability/add-open scroll bookkeeping follows the same rule (interior non-reactive state for bookkeeping, single reactive commit only on visible change); unused helpers (`with_scroll_top`, unused `entry_for_key`, `version` getter/field keeping JSON `"version"`, duplicate `project::is_visible_row`) and meaningless bindings are removed after verifying zero callers, with zero `#[allow(dead_code)]` and clippy clean.
 
 ### Bounded Evaluations (EVL)
 
@@ -200,11 +200,11 @@ Which phases cover which requirements. Every v1.1 requirement maps to exactly on
 | ORM-07 | Phase 11 | Pending |
 | ORM-08 | Phase 11 | Pending |
 | ORM-09 | Phase 11 | Pending |
-| DBT-01 | Phase 7 | Pending |
-| DBT-02 | Phase 6 | Pending |
-| DBT-03 | Phase 6 | Pending |
-| DBT-04 | Phase 6 | Pending |
-| DBT-05 | Phase 6 | Pending |
+| DBT-01 | Phase 7 | Complete |
+| DBT-02 | Phase 6 | Complete |
+| DBT-03 | Phase 6 | Complete |
+| DBT-04 | Phase 6 | Complete |
+| DBT-05 | Phase 6 | Complete |
 | EVL-01 | Phase 12 | Pending |
 | EVL-02 | Phase 12 | Pending |
 | EVL-03 | Phase 12 | Pending |

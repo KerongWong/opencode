@@ -22,8 +22,8 @@
 
 **Milestone Goal:** Close out Workspace Registry v2 by delivering the four retained deferred capabilities (UI-05 waterline, UI-06 add-after-auto-open, REG-10 directory availability, and independent orphan `expanded` maintenance) under the Locked ADR, resolving all open Phase 04 review findings plus carried scroll/helper debt, completing bounded `BootedDirty`/Web/platform evaluations, and running separated real-host and human-attended acceptance.
 
-- [ ] **Phase 6: 会话缓存、事件桥与焦点恢复技术债清理** - Extract session cache/focus modules and clear Phase 04 WR-01..06 / IN-01..03 debt, removing per-frame Registry slot churn.
-- [ ] **Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝** - Convert scroll restoration to an explicit state machine with DC-14 bounded retry, add the two-phase after_stream stage, exhaustive dialog helpers, and candidate-clone apply_change.
+- [x] **Phase 6: 会话缓存、事件桥与焦点恢复技术债清理** - Extract session cache/focus modules and clear Phase 04 WR-01..06 / IN-01..03 debt, removing per-frame Registry slot churn. (completed 2026-12-31)
+- [x] **Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝** - Convert scroll restoration to an explicit state machine with DC-14 bounded retry, add the two-phase after_stream stage, exhaustive dialog helpers, and candidate-clone apply_change. (completed 2026-12-31)
 - [ ] **Phase 8: REG-10 可用性探针、row_open 统一与关联延期子句** - Read-only R-LOC directory availability probe with the mandatory early project/worktree full-row SHA gate before UI shipping, single `open = expanded && !unavailable` predicate, unavailable-row UI/a11y/menu/drag/rename/remove, quick-new guard, and reconnect probe/reload split.
 - [ ] **Phase 9: UI-05 会话水位线与 Show more** - CR-02 `index < 50` attention/selection lift, 5/+5/tail-show-all Show more contract, memory-only per-scope waterlines, and consistent slice/focus/nav consumers.
 - [ ] **Phase 10: UI-06 添加后自动打开显式状态机与边缘 driver** - Pure idle/awaiting/opening/failed `transition_add_open` plus adapter driver with DC-24/25/26 triggers, silent bounded failure, rapid-add invalidation, disposal cleanup, and anti-draft-hijack guards.
@@ -45,11 +45,11 @@
   4. Bounded row/tombstone/directory caches evict in recency/epoch order (tombstones ~256; row index LRU with hysteresis; directory LRU protects expanded/requested rows) so a lexically smallest newly inserted key never self-evicts or resurrects deleted sessions; reconnect reloads only open/non-collapsed rows, collapsed rows stay collapsed with no hidden pre-fetch or stuck loading ghosts, load/dirty/cancel/in-flight sets stay paired, and unreachable synchronous guards plus dead attempt fields are removed while keeping live epoch values and pre-group tombstone filtering (DBT-03, DBT-04, 04-WR-03, 04-WR-05 seam, 04-WR-06).
   5. Adapter and Story share one pure mute-mask helper so Story `muted` observations genuinely exercise masking with truthful labels; `04-WR-01` is verified and closed `skipped` on the post-`261229-w80` tree, and `04-IN-03` verifies exact focus key equality with no `:` prefix parsing and closes `fixed`; build (`cargo build -p opencode-desktop`), feature clippy `-D warnings`, `pwsh scripts/web.ps1 -Check`, `pwsh scripts/guardrails.ps1` (14/14), and the manual read-only untracked `.rs` check pass; code-audit, Story dirty trace, and real-host synthetic evidence are recorded separately and human-attended items stay `pending (manual/human-attended)` (04-IN-02, 04-IN-03, 04-WR-01).
 **Research flag**: Skip `--research-phase` — all rewrite sites and replacement logic are already line-verified; plan directly lists line-level replacements with clippy `-D warnings` verification.
-**Plans**: 3/4 plans executed
+**Plans**: 4/4 plans complete
 - [x] 06-01-PLAN.md
 - [x] 06-02-PLAN.md
 - [x] 06-03-PLAN.md
-- [ ] 06-04-PLAN.md
+- [x] 06-04-PLAN.md
 
 ### Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝
 
@@ -64,7 +64,11 @@
   4. `DialogState` gains exhaustive helpers (scope, generation, return-focus, overlay ID or a single `close_info`) and `close_dialog_without_focus`, `cancel_dialog`, `close_stale_dialog`, and `clear_disabled_state` consume only those helpers; `apply_change`/`register_in` clone a candidate document and call `registry_mut()` once only when `changed`, while keeping `persists()`/`Phase` write gates; `apply_change`, `add_folder_in`, and `is_current` become `pub(crate)` for later phases.
   5. Story `Workspaces/Registry` appends variant `7` `("Scroll restore & retry", 7)` with deterministic scroll trace coverage while variants `0..6` stay byte-identical; build, feature clippy `-D warnings`, `pwsh scripts/web.ps1 -Check`, `pwsh scripts/guardrails.ps1` 14/14, and the manual untracked `.rs` check pass with all touched files <=760 target (<=800 hard); model/Story (`persists()==false`) and agent real-host synthetic `420`/`99999`/user-scroll observations are labeled separately and human confirmation stays `pending (manual/human-attended)`.
 **Research flag**: Skip `--research-phase` — `ScrollPos`/`ScrollSource`, wake semantics, stage topology, and dialog helpers are source-verified; plan only confirms once (read-only) that `opencode_ui::scroller` forwards `ScrollPos.source`/`max`.
-**Plans**: TBD
+**Plans**: 4/4 plans complete
+- [x] 07-01-PLAN.md
+- [x] 07-02-PLAN.md
+- [x] 07-03-PLAN.md
+- [x] 07-04-PLAN.md
 
 ### Phase 8: REG-10 可用性探针、row_open 统一与关联延期子句
 
@@ -173,8 +177,8 @@ Phases execute in numeric order: 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
-| 6. 会话缓存、事件桥与焦点恢复技术债清理 | v1.1 | 3/4 | In Progress | - |
-| 7. 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝 | v1.1 | 0/TBD | Not started | - |
+| 6. 会话缓存、事件桥与焦点恢复技术债清理 | v1.1 | 4/4 | Complete    | 2026-12-31 |
+| 7. 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝 | v1.1 | 4/4 | Complete    | 2026-12-31 |
 | 8. REG-10 可用性探针、row_open 统一与关联延期子句 | v1.1 | 0/TBD | Not started | - |
 | 9. UI-05 会话水位线与 Show more | v1.1 | 0/TBD | Not started | - |
 | 10. UI-06 添加后自动打开显式状态机与边缘 driver | v1.1 | 0/TBD | Not started | - |

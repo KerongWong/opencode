@@ -35,6 +35,8 @@ Workspace identity is the local directory: every explicitly registered directory
 - ✓ Registry sidebar: workspace rows, add/rename/remove/restore dialogs, drag sort, scroll/collapse persistence, quick new draft, per-scope storage isolation, and the early real-host persistence gate — v1.0
 - ✓ Session projection (exact-directory root sessions), event refresh, official read-only status projection, status icons, and relative time — v1.0
 - ✓ Retained-scope acceptance, HIST-01..05 regression-only verification over existing official copy/revert, and three-class evidence archive — v1.0
+- ✓ Phase 6 tech-debt cleanup: session cache/focus extraction (`session_cache.rs`/`focus.rs`), ordered bounded cache/tombstone eviction, WR-05 expanded reload seam, WR-06 sync-guard cleanup, WR-04 zero-bump logical focus restore, WR-02 `form.created`/child-activity bridge, IN-02 shared mute-mask projection, IN-03 exact focus-key equality; 04-WR-01 `skipped` (`261229-w80`), 04-WR-02..06 / IN-02 / IN-03 `fixed` — Phase 6
+- ✓ Phase 7 seam foundation: explicit pure `ScrollState` step machine with bounded `DC-14` Option A retry, two-phase `after_stream` scheduler, exhaustive `DialogState` helpers, and candidate-clone `apply_change` seam; `04-IN-04`/`03-IN-02`/`03-IN-03` closed `fixed` on real-host pass (`DBT-01`) — Phase 7
 
 ### Active
 
@@ -42,7 +44,7 @@ Workspace identity is the local directory: every explicitly registered directory
 - [ ] UI-06 add-after-auto-open explicit cancellable non-blocking state machine (10s silent failure, `attempt`/`disposed`, recent session or draft + input focus) — v1.1
 - [ ] REG-10 read-only directory availability probe on first load/reconnect (incl. remote file-list) and unavailable row state, restoring REG-10-linked deferred clauses — v1.1
 - [ ] Independent orphan `expanded` key maintenance API/UI entry separate from Locked ADR `remove` — v1.1
-- [ ] Open Phase 04 WR-01..WR-06 and IN-01..IN-04 dispositions, unused helpers, explicit `ScrollState` conversion, 03-IN-03 scroll late-growth retry decision/fix, and review/UAT/gate bookkeeping reconciliation — v1.1
+- [ ] Remaining Phase 04/03 carryover debt & dispositions: `04-WR-05` `open`/`row_open` reload switch (Phase 8), `04-IN-01` non-attempt unused helpers/`version` cleanup after feature landing (Phase 11 code / Phase 12 disposition), and final review/UAT/gate single-owner bookkeeping reconciliation incl. `04-UAT.md` and `03-IN-01` erratum (Phase 12) — v1.1 (`04-IN-04`/`03-IN-02`/`03-IN-03` completed and validated in Phase 7)
 - [ ] `BootedDirty` timing, Web Phase 4 projection, and Windows/wasm `HostPlatform` path-limitation evaluations with documented evidence-classed outcomes — v1.1
 - [ ] Layered v1.1 acceptance: separated Story/build/real-host evidence and explicit human-attended HIST-01..05 live + visual/RTL/theme/high-contrast/reduced-motion/narrow/UIA/Inbox gates (never substituted by Story/audit) — v1.1
 
@@ -105,6 +107,9 @@ Workspace identity is the local directory: every explicitly registered directory
 | P1 / D6: existing `StoragePort` + explicit per-scope hydration gate | `StoragePort::write_json` returns `()`; no unobservable disk-failure promise | ✓ Approved |
 | P2 / D7: official read-only status projection | Avoids duplicating official status derivation in feature; feature only maps STAT priority/icons/time | ✓ Approved |
 | Evidence classes: model/Story, build/check, real host | Verification discipline from requirement-v2 §6.2 and live baseline; prevents Story/build masquerading as real-host proof | ✓ Delivered v1.0 (documented pending limits) |
+| Phase 6 session/focus module split & zero-bump focus polling | Extract `session_cache.rs` and `focus.rs` (all touched files <=760 lines); focus restore reads `tx.clock()`/`tx.input_waiting()` and writes slot only when `next != before`; `poll` steps focus on real frame `tx` while `prepare(host, now)` runs focus-free host steps only (no effects dropped on throwaway `Tx`) | ✓ Phase 6 verified (passed) |
+| Phase 6 bounded eviction & event bridge contract | Tombstones evict oldest epoch; `row_index` rebuilt from rendered `grouped` rows preserving recency `seq` and assigning new `seq` by ascending activity; directory LRU trims only non-protected non-`Requested` candidates to 224 matching `directory_trim_needed`; `form.created` sid from `data.form.sessionID` ignoring `""`/`global`; only Activity maps child→root via `root_of`; shared `RegistryStatusCandidates::project` mute mask | ✓ Phase 6 verified (passed) |
+| Phase 7 `DC-14` Option A `ScrollState` machine & two-stage scheduler | Explicit enum + pure `scroll_step` (`scroll.rs`); `RESTORE_EPS = 0.5` only for landed/max while user `Direct`/`Momentum` persist uses exact `offset != state.saved`; `after_stream` (`DERIVE_TIMELINE` `.after_all(&["tick.stream", "jobs.poll"])`) runs `flush_loads` → `sync_spelling` → `scroll::drain` once per frame on real `tx`; `poll` keeps hydration/focus on real `tx`; `DialogState` 7 exhaustive non-`_` helpers; `apply_change`/`register_in` candidate-clone pre-fold `machine_saved` with `!changed` zero-write early return | ✓ Phase 7 verified (passed, `DBT-01` complete, real-host A/B/C pass) |
 
 <decisions>
 ## Locked Decisions
@@ -144,4 +149,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-12-30 after starting milestone v1.1 Workspace Registry v2 收尾 and quick task 261230-jnp*
+*Last updated: 2026-12-31 after Phase 7*

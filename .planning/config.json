@@ -1,5 +1,10 @@
 {
   "workflow": {
-    "use_worktrees": false
+    "use_worktrees": false,
+    "nyquist_validation": false,
+    "ui_safety_gate": false
+  },
+  "planner": {
+    "stall_detection_enabled": false
   }
 }

@@ -6,12 +6,12 @@
     {
       "number": "6",
       "name": "会话缓存、事件桥与焦点恢复技术债清理",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "7",
       "name": "显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "8",
@@ -41,8 +41,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 1 of 7 · 0% · executing"
+    "label": "Advance to the next step (plan phase 8)",
+    "reason": "Phase 3 of 7 — needs a plan"
   },
-  "updated_at": "2026-12-30T09:20:56.450Z"
+  "updated_at": "2026-12-30T20:14:17.206Z"
 }
