@@ -211,6 +211,16 @@ Phases execute in numeric order: 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
 | 11. 独立孤立 expanded 维护 API 与 UI 入口 | v1.1 | 0/TBD | Not started | - |
 | 12. 有界评估、三类/多标签分层验收与单 owner 簿记对账 | v1.1 | 0/TBD | Not started | - |
 
+## Backlog
+
+### Phase 999.1: Follow-up — Phase 08 deferred UAT follow-up: Test 2 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 08 verification
+**Source phase:** 08
+**Deferred at:** 2027-01-01 during /gsd-verify-work 08 session completion
+**Follow-ups:**
+- [ ] Test 2: Human-attended visual/UIA acceptance (themes/high-contrast, RTL/LTR, widths, reduced-motion, focus ring/order, UIA tree/accessible names, hover tooltip) deferred by user (low UI requirements); covered by Phase 12 ACC-02..05 human-attended acceptance (deferred 2027-01-01)
+
 ## Archived Details
 
 - Milestone roadmap: `.planning/milestones/v1.0-ROADMAP.md`

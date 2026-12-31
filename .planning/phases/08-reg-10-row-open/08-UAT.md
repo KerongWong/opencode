@@ -3,7 +3,7 @@ status: partial
 phase: 08-reg-10-row-open
 source: [08-VERIFICATION.md]
 started: 2026-12-31T08:30:00Z
-updated: 2026-12-31T12:21:15.652Z
+updated: 2027-01-01T04:34:39.078Z
 ---
 
 ## Current Test
@@ -20,7 +20,7 @@ note: Agent-run headless Story (Workspaces/Registry variant Availability, persis
 ### 2. Human-attended visual/UIA acceptance (Phase 12 ACC-02..05)
 expected: Per 08-UI-SPEC: themes/high-contrast, RTL/LTR, widths, reduced-motion, focus ring/order, UIA tree/accessible names, hover tooltip; remains pending (manual/human-attended)
 result: skipped
-reason: "Requires human-attended visual/UIA acceptance across themes, RTL/LTR, widths, reduced-motion, focus, UIA tree and tooltips; agent runtime evidence cannot substitute for human visual review"
+reason: "Deferred follow-up: Requires human-attended visual/UIA acceptance across themes, RTL/LTR, widths, reduced-motion, focus, UIA tree and tooltips; agent runtime evidence cannot substitute for human visual review. User deferred UI acceptance for now (low UI requirements); tracked under Phase 12 ACC-02..05 human-attended acceptance"
 
 ### 3. Optional real-host scenarios not observed in 08-08/08-09 gap rounds (cross-scope late LResolved discard, scope-keyed stale_l clear, empty-pending SingleRows idle)
 expected: A stale LResolved from a previous scope is discarded with zero state effect and the active scope's own LResolved is accepted; a same-string l from another scope does not short-circuit row probes; added-then-removed row produces no AllVisible probe round
@@ -36,5 +36,13 @@ issues: 0
 pending: 0
 skipped: 1
 blocked: 1
+
+## Deferred Follow-Ups
+
+```yaml
+- test: 2
+  idea: "Human-attended visual/UIA acceptance (themes/high-contrast, RTL/LTR, widths, reduced-motion, focus ring/order, UIA tree/accessible names, hover tooltip) deferred by user; low UI requirements. Covered by Phase 12 ACC-02..05 human-attended acceptance."
+  deferred_at: 2027-01-01
+```
 
 ## Gaps
