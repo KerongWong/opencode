@@ -8,6 +8,7 @@ use rune::Tx;
 use crate::host::{STORAGE_NAMESPACE, WorkspaceRegistryHost, storage_key};
 use crate::model::{RegisterResult, WorkspaceRegistry};
 use crate::path::{HostPlatform, directory_key};
+use crate::scroll::{ScrollEffect, ScrollEvent, scroll_step};
 use crate::state::{DialogState, MenuState, PendingPickEntry, Phase, ScopeState};
 use crate::{REGISTRY_MENU_TAG_PREFIX, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID};
 
@@ -44,7 +45,13 @@ pub fn set_scroll_top(host: &mut dyn WorkspaceRegistryHost, value: f64) -> bool 
     let changed = apply_change(host, &scope, |doc, _| doc.set_scroll_top(value));
     if changed && let Some(scope_state) = host.registry().scopes.get(&scope) {
         let saved = scope_state.phase.document().map_or(0.0, WorkspaceRegistry::scroll_top);
-        scope_state.scroll.saved.set(saved);
+        let fx = {
+            let mut m = scope_state.scroll.borrow_mut();
+            scroll_step(&mut m, ScrollEvent::SetSaved { offset: saved })
+        };
+        if fx.iter().any(|e| matches!(e, ScrollEffect::CancelWake)) {
+            host.registry().pending_scroll_wake_cancel.set(true);
+        }
     }
     changed
 }
@@ -102,36 +109,23 @@ fn register_in(
         reject_until_hydrated(host);
         return RegisterResult::default();
     }
-    let state = host.registry_mut();
-    let Some(scope_state) = state.scopes.get_mut(scope) else {
-        return RegisterResult::default();
+    let (mut candidate, machine_saved) = {
+        let state = host.registry();
+        let Some(ss) = state.scopes.get(scope) else {
+            return RegisterResult::default();
+        };
+        let saved = ss.scroll.borrow().saved;
+        let Some(doc) = ss.phase.document() else {
+            return RegisterResult::default();
+        };
+        (doc.clone(), saved)
     };
-    scope_state.sync_scroll();
-    let Some(doc) = scope_state.phase.document_mut() else {
-        return RegisterResult::default();
-    };
-    let result = doc.register(directory, platform, now);
+    candidate.set_scroll_top(machine_saved);
+    let result = candidate.register(directory, platform, now);
     if !result.changed {
         return result;
     }
-    let write = if persists {
-        match &mut scope_state.phase {
-            Phase::Booted(current) => {
-                let current = current.clone();
-                scope_state.phase = Phase::BootedDirty(current);
-                None
-            }
-            Phase::BootedDirty(_) => None,
-            Phase::Ready(current) => Some(current.to_json()),
-            Phase::Waiting => None,
-        }
-    } else {
-        None
-    };
-    if let Some(value) = write {
-        let key = storage_key(scope);
-        host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
-    }
+    commit_candidate(host, scope, candidate);
     result
 }
 
@@ -181,7 +175,7 @@ fn reject_until_hydrated(host: &mut dyn WorkspaceRegistryHost) {
     );
 }
 
-fn apply_change(
+pub(crate) fn apply_change(
     host: &mut dyn WorkspaceRegistryHost,
     scope: &ServerScope,
     change: impl FnOnce(&mut WorkspaceRegistry, HostPlatform) -> bool,
@@ -196,42 +190,74 @@ fn apply_change(
         reject_until_hydrated(host);
         return false;
     }
-    let state = host.registry_mut();
-    let Some(scope_state) = state.scopes.get_mut(scope) else {
-        return false;
+    let (mut candidate, machine_saved) = {
+        let state = host.registry();
+        let Some(ss) = state.scopes.get(scope) else {
+            return false;
+        };
+        let saved = ss.scroll.borrow().saved;
+        let Some(doc) = ss.phase.document() else {
+            return false;
+        };
+        (doc.clone(), saved)
     };
-    scope_state.sync_scroll();
-    let changed = match scope_state.phase.document_mut() {
-        Some(doc) => change(doc, platform),
-        None => false,
-    };
+    candidate.set_scroll_top(machine_saved);
+    let changed = change(&mut candidate, platform);
     if !changed {
         return false;
     }
-    let write = if persists {
-        match &mut scope_state.phase {
-            Phase::Booted(doc) => {
-                let current = doc.clone();
-                scope_state.phase = Phase::BootedDirty(current);
-                None
-            }
-            Phase::BootedDirty(_) => None,
-            Phase::Ready(doc) => Some(doc.to_json()),
-            Phase::Waiting => None,
-        }
-    } else {
-        None
-    };
-    if let Some(value) = write {
-        let key = storage_key(scope);
-        host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
+    commit_candidate(host, scope, candidate)
+}
+
+fn commit_candidate(
+    host: &mut dyn WorkspaceRegistryHost,
+    scope: &ServerScope,
+    candidate: WorkspaceRegistry,
+) -> bool {
+    let persists = host.persists();
+    if !host.registry_enabled() {
+        return false;
     }
-    true
+    let (commit_ok, write) = {
+        let state = host.registry_mut();
+        let Some(scope_state) = state.scopes.get_mut(scope) else {
+            return false;
+        };
+        let prev = std::mem::replace(&mut scope_state.phase, Phase::Waiting);
+        match prev {
+            Phase::Booted(_) => {
+                if persists {
+                    scope_state.phase = Phase::BootedDirty(candidate);
+                    (true, None)
+                } else {
+                    scope_state.phase = Phase::Booted(candidate);
+                    (true, None)
+                }
+            }
+            Phase::BootedDirty(_) => {
+                scope_state.phase = Phase::BootedDirty(candidate);
+                (true, None)
+            }
+            Phase::Ready(_) => {
+                let value = if persists { Some(candidate.to_json()) } else { None };
+                scope_state.phase = Phase::Ready(candidate);
+                (true, value)
+            }
+            Phase::Waiting => {
+                scope_state.phase = Phase::Waiting;
+                (false, None)
+            }
+        }
+    };
+    if commit_ok && let Some(value) = write {
+        host.storage_write_json(STORAGE_NAMESPACE, &storage_key(scope), &value);
+    }
+    commit_ok
 }
 
 /// Registers (or restores) a picked folder and auto-expands it in a single storage write.
 /// Existing visible records, invalid paths, and cancelled picks are complete no-ops.
-fn add_folder_in(
+pub(crate) fn add_folder_in(
     host: &mut dyn WorkspaceRegistryHost,
     scope: &ServerScope,
     directory: &str,
@@ -257,7 +283,7 @@ fn add_folder_in(
     changed
 }
 
-fn is_current(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, generation: u64) -> bool {
+pub(crate) fn is_current(host: &dyn WorkspaceRegistryHost, scope: &ServerScope, generation: u64) -> bool {
     host.registry_enabled()
         && host.active_scope() == *scope
         && host.registry().scope_generation(scope).is_some_and(|current| current == generation)
@@ -468,8 +494,8 @@ pub fn open_remove_dialog(
 
 fn clear_dialog_state(host: &mut dyn WorkspaceRegistryHost) {
     let state = host.registry_mut();
-    if let DialogState::Rename { editor, .. } = &mut state.dialog {
-        editor.focused = false;
+    if let Some(edit) = state.rename_edit_mut() {
+        edit.focused = false;
     }
     state.dialog = DialogState::Closed;
 }
@@ -478,60 +504,26 @@ fn clear_dialog_state(host: &mut dyn WorkspaceRegistryHost) {
 /// key. Used for stale/scope-invalid closes and for mode-off cleanup where old-scope targets must
 /// never be focused.
 pub(crate) fn close_dialog_without_focus(host: &mut dyn WorkspaceRegistryHost) {
-    let was_rename = matches!(&host.registry().dialog, DialogState::Rename { .. });
-    let was_remove = matches!(&host.registry().dialog, DialogState::Remove { .. });
-    if !was_rename && !was_remove {
+    let Some(overlay_id) = host.registry().dialog.overlay_id() else {
         return;
-    }
+    };
     clear_dialog_state(host);
-    if was_rename {
-        host.on_overlay_closed(RENAME_OVERLAY_ID);
-    }
-    if was_remove {
-        host.on_overlay_closed(REMOVE_OVERLAY_ID);
-    }
+    host.on_overlay_closed(overlay_id);
 }
 
 pub fn cancel_dialog(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
     let dialog = host.registry().dialog.clone();
-    let (was_rename, was_remove, target) = match dialog {
-        DialogState::Rename {
-            scope,
-            generation,
-            return_focus,
-            ..
-        } => (
-            true,
-            false,
-            if is_current(host, &scope, generation) {
-                return_focus
-            } else {
-                None
-            },
-        ),
-        DialogState::Remove {
-            scope,
-            generation,
-            return_focus,
-            ..
-        } => (
-            false,
-            true,
-            if is_current(host, &scope, generation) {
-                return_focus
-            } else {
-                None
-            },
-        ),
-        DialogState::Closed => return,
+    let Some(overlay_id) = dialog.overlay_id() else {
+        return;
+    };
+    let target = match (dialog.scope(), dialog.generation()) {
+        (Some(scope), Some(generation)) if is_current(host, scope, generation) => {
+            dialog.return_focus()
+        }
+        _ => None,
     };
     clear_dialog_state(host);
-    if was_rename {
-        host.on_overlay_closed(RENAME_OVERLAY_ID);
-    }
-    if was_remove {
-        host.on_overlay_closed(REMOVE_OVERLAY_ID);
-    }
+    host.on_overlay_closed(overlay_id);
     if let Some(target) = target
         && tx.focused() != Some(target.as_str())
     {

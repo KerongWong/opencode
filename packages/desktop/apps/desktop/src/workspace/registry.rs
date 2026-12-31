@@ -562,5 +562,12 @@ impl Feature<App> for RegistryFeature {
             "workspace_registry.poll",
             |s, now, tx| opencode_feature_workspace_registry::poll(s, now, tx),
         );
+        builder
+            .schedule(
+                crate::tick::stage::DERIVE_TIMELINE,
+                "workspace_registry.after_stream",
+                |s, now, tx| opencode_feature_workspace_registry::after_stream(s, now, tx),
+            )
+            .after_all(&["tick.stream", "jobs.poll"]);
     }
 }

@@ -8,6 +8,7 @@ use rune::{TextEdit, Tx};
 use crate::host::{RegistrySession, WorkspaceRegistryHost};
 use crate::model::WorkspaceRegistry;
 use crate::path::directory_key;
+use crate::scroll::{ScrollInput, ScrollState};
 use crate::sessions::SessionStore;
 
 pub(crate) use crate::focus::SessionFocusRestore;
@@ -39,27 +40,10 @@ impl Phase {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct ScrollState {
-    /// Last persisted scroll offset for this scope.
-    pub(crate) saved: Cell<f64>,
-    /// Last observed viewport offset, as reported by the scroll observer.
-    pub(crate) observed: Cell<f64>,
-    /// Set on first mount after hydration/switch so the scroller can restore once if still at 0.
-    pub(crate) restore_pending: Cell<bool>,
-    /// Whether the one-shot restore scroll request was already issued for the pending mount.
-    pub(crate) restore_issued: Cell<bool>,
-    /// Set by a render of the scope's view, cleared when hydration arms a fresh restore.
-    pub(crate) restore_armed: Cell<bool>,
-    /// Clamped offset reported by the one-shot restore; repeated observer frames at this same
-    /// offset are restore settling, not user scrolling, and must not overwrite the saved offset.
-    pub(crate) restore_ignore: Cell<Option<f64>>,
-}
-
 pub(crate) struct ScopeState {
     pub(crate) phase: Phase,
     pub(crate) generation: u64,
-    pub(crate) scroll: Rc<ScrollState>,
+    pub(crate) scroll: RefCell<ScrollState>,
     pub(crate) sessions: RefCell<SessionStore>,
     pub(crate) spelling_checked: Cell<bool>,
     pub(crate) spelling_stamp: Cell<Option<u64>>,
@@ -72,14 +56,7 @@ impl ScopeState {
         Self {
             phase,
             generation: 1,
-            scroll: Rc::new(ScrollState {
-                saved: Cell::new(saved),
-                observed: Cell::new(0.0),
-                restore_pending: Cell::new(true),
-                restore_issued: Cell::new(false),
-                restore_armed: Cell::new(false),
-                restore_ignore: Cell::new(None),
-            }),
+            scroll: RefCell::new(ScrollState::new(saved)),
             sessions: RefCell::new(SessionStore::default()),
             spelling_checked: Cell::new(false),
             spelling_stamp: Cell::new(None),
@@ -88,8 +65,9 @@ impl ScopeState {
     }
 
     pub(crate) fn sync_scroll(&mut self) {
+        let saved = self.scroll.borrow().saved;
         if let Some(doc) = self.phase.document_mut() {
-            doc.set_scroll_top(self.scroll.saved.get());
+            doc.set_scroll_top(saved);
         }
     }
 }
@@ -124,6 +102,60 @@ pub(crate) enum DialogState {
         title: String,
         return_focus: Option<String>,
     },
+}
+
+impl DialogState {
+    pub(crate) fn scope(&self) -> Option<&ServerScope> {
+        match self {
+            Self::Closed => None,
+            Self::Rename { scope, .. } | Self::Remove { scope, .. } => Some(scope),
+        }
+    }
+
+    pub(crate) fn generation(&self) -> Option<u64> {
+        match self {
+            Self::Closed => None,
+            Self::Rename { generation, .. } | Self::Remove { generation, .. } => Some(*generation),
+        }
+    }
+
+    pub(crate) fn return_focus(&self) -> Option<String> {
+        match self {
+            Self::Closed => None,
+            Self::Rename { return_focus, .. } | Self::Remove { return_focus, .. } => {
+                return_focus.clone()
+            }
+        }
+    }
+
+    pub(crate) fn overlay_id(&self) -> Option<&'static str> {
+        match self {
+            Self::Closed => None,
+            Self::Rename { .. } => Some(crate::RENAME_OVERLAY_ID),
+            Self::Remove { .. } => Some(crate::REMOVE_OVERLAY_ID),
+        }
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        match self {
+            Self::Closed => false,
+            Self::Rename { .. } | Self::Remove { .. } => true,
+        }
+    }
+
+    pub(crate) fn rename_edit(&self) -> Option<&TextEdit> {
+        match self {
+            Self::Rename { editor, .. } => Some(editor.as_ref()),
+            Self::Closed | Self::Remove { .. } => None,
+        }
+    }
+
+    pub(crate) fn rename_edit_mut(&mut self) -> Option<&mut TextEdit> {
+        match self {
+            Self::Rename { editor, .. } => Some(editor.as_mut()),
+            Self::Closed | Self::Remove { .. } => None,
+        }
+    }
 }
 
 pub(crate) type PendingPick =
@@ -285,7 +317,8 @@ pub struct State {
     pub(crate) picked: PickedQueue,
     pub(crate) pending_picks: Vec<PendingPickEntry>,
     pub(crate) next_token: u64,
-    pub(crate) scroll_sink: Rc<RefCell<Option<(ServerScope, f64)>>>,
+    pub(crate) scroll_inbox: Rc<RefCell<Vec<(ServerScope, u64, ScrollInput)>>>,
+    pub(crate) pending_scroll_wake_cancel: Cell<bool>,
     pub(crate) rects: Rc<RefCell<HashMap<String, [f32; 4]>>>,
     pub(crate) drag: DragState,
     pub(crate) last_scope: Option<ServerScope>,
@@ -302,7 +335,8 @@ impl Default for State {
             picked: Rc::new(RefCell::new(Vec::new())),
             pending_picks: Vec::new(),
             next_token: 0,
-            scroll_sink: Rc::new(RefCell::new(None)),
+            scroll_inbox: Rc::new(RefCell::new(Vec::new())),
+            pending_scroll_wake_cancel: Cell::new(false),
             rects: Rc::new(RefCell::new(HashMap::new())),
             drag: DragState::Idle,
             last_scope: None,
@@ -328,24 +362,8 @@ impl State {
         self.scopes.get(scope).map(|state| state.generation)
     }
 
-    /// Marks `scope` as the scope the sidebar is rendering now and arms one scroll restore when
-    /// the rendered scope changed.
-    pub(crate) fn note_rendered(&self, scope: &ServerScope) {
-        let changed = self
-            .last_rendered
-            .borrow_mut()
-            .replace(scope.clone())
-            .as_ref()
-            != Some(scope);
-        if let Some(state) = self.scopes.get(scope) {
-            if changed {
-                state.scroll.observed.set(0.0);
-                state.scroll.restore_pending.set(true);
-                state.scroll.restore_issued.set(false);
-                state.scroll.restore_ignore.set(None);
-            }
-            state.scroll.restore_armed.set(true);
-        }
+    pub(crate) fn mark_rendered(&self, scope: &ServerScope) {
+        *self.last_rendered.borrow_mut() = Some(scope.clone());
     }
 
     pub(crate) fn clear_rendered(&self) {
@@ -356,47 +374,20 @@ impl State {
         self.last_rendered.borrow().as_ref() == Some(scope)
     }
 
-    /// Takes the one-shot scroll restore for a scope that has rendered since its mount or
-    /// hydration, only while the live viewport is still at offset zero.
-    pub(crate) fn take_scroll_restore(&self, scope: &ServerScope) -> Option<f64> {
-        let state = self.scopes.get(scope)?;
-        let scroll = &state.scroll;
-        if !scroll.restore_armed.get() || !scroll.restore_pending.get() || scroll.restore_issued.get() {
-            return None;
-        }
-        if scroll.observed.get() > 0.0 {
-            scroll.restore_pending.set(false);
-            return None;
-        }
-        let saved = scroll.saved.get();
-        if !saved.is_finite() || saved <= 0.0 {
-            scroll.restore_pending.set(false);
-            return None;
-        }
-        scroll.restore_issued.set(true);
-        Some(saved)
-    }
-
     pub fn rename_dialog_open(&self) -> bool {
-        matches!(self.dialog, DialogState::Rename { .. })
+        self.dialog.overlay_id() == Some(crate::RENAME_OVERLAY_ID)
     }
 
     pub fn remove_dialog_open(&self) -> bool {
-        matches!(self.dialog, DialogState::Remove { .. })
+        self.dialog.overlay_id() == Some(crate::REMOVE_OVERLAY_ID)
     }
 
     pub(crate) fn rename_edit(&self) -> Option<&TextEdit> {
-        match &self.dialog {
-            DialogState::Rename { editor, .. } => Some(editor),
-            _ => None,
-        }
+        self.dialog.rename_edit()
     }
 
     pub(crate) fn rename_edit_mut(&mut self) -> Option<&mut TextEdit> {
-        match &mut self.dialog {
-            DialogState::Rename { editor, .. } => Some(editor),
-            _ => None,
-        }
+        self.dialog.rename_edit_mut()
     }
 }
 

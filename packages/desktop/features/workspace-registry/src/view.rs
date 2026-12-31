@@ -15,10 +15,11 @@ use rune_kit::ButtonVariant;
 use rune_theme_opencode::icons as ic;
 
 use crate::host::{OpenTabInfo, WorkspaceRegistryHost};
+use crate::ScrollInput;
 use crate::{add_folder, open_draft_for, open_workspace_menu, reorder_for, set_expanded_for};
 use crate::model::WorkspaceRegistry;
 use crate::path::{default_title, directory_key};
-use crate::state::{DragEffect, DragEvent, DragState, ScrollState, drag_step};
+use crate::state::{DragEffect, DragEvent, DragState, drag_step};
 
 const ROW_GAP: f32 = 3.0;
 const ROW_H: f32 = 28.0;
@@ -52,7 +53,7 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
     let server = s.active_server();
     let platform = s.host_platform();
     let generation = s.registry().scope_generation(&scope).unwrap_or(0);
-    s.registry().note_rendered(&scope);
+    s.registry().push_scroll_input(scope.clone(), generation, ScrollInput::Rendered);
     let doc = s
         .registry()
         .get(&scope)
@@ -138,15 +139,9 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
         content = content.child(add_folder_row::<H>(s, p));
     }
 
-    let scroll = s
-        .registry()
-        .scopes
-        .get(&scope)
-        .map(|state| Rc::clone(&state.scroll))
-        .unwrap_or_else(|| Rc::new(ScrollState::default()));
+    let scroll_inbox = Rc::clone(&s.registry().scroll_inbox);
     let scroll_scope = scope.clone();
-    let scroll_sink = Rc::clone(&s.registry().scroll_sink);
-    let observed = Rc::clone(&scroll);
+    let scroll_generation = generation;
     let viewport = col()
         .w_full()
         .grow(1.0)
@@ -154,11 +149,17 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
         .min_h(0.0)
         .on_scroll_offset(move |at: ScrollPos| {
             let offset = f64::from(at.offset[1]);
-            if offset.is_finite() && offset >= 0.0 {
-                observed.observed.set(offset);
+            if !offset.is_finite() || offset < 0.0 {
+                return;
             }
-            if let Ok(mut sink) = scroll_sink.try_borrow_mut() {
-                *sink = Some((scroll_scope.clone(), offset));
+            let max = f64::from(at.max[1]);
+            let source = at.source;
+            if let Ok(mut q) = scroll_inbox.try_borrow_mut() {
+                q.push((
+                    scroll_scope.clone(),
+                    scroll_generation,
+                    ScrollInput::Observed { offset, max, source },
+                ));
             }
         });
     let scroller = opencode_ui::scroller::scroller(scroll_key(&scope))

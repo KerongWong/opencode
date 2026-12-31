@@ -13,6 +13,7 @@ use serde_json::json;
 use crate::App;
 use crate::palette::Pal;
 use crate::stories::{Story, Trigger, replay, stage};
+mod v11;
 
 const VARIANTS: &[(&str, usize)] = &[
     ("Empty", 0),
@@ -22,6 +23,7 @@ const VARIANTS: &[(&str, usize)] = &[
     ("Sorting, fold and scroll", 4),
     ("Path boundaries", 5),
     ("Status & time", 6),
+    ("Scroll restore & retry", 7),
 ];
 
 thread_local! {
@@ -176,6 +178,7 @@ const KEYS: &[Trigger] = &[
         STATUS_STAGE.set(next);
         LAST_OPERATION.set(None);
     }),
+    Trigger::key('v', "Run scroll restore scenarios", |s, _| v11::advance(s)),
 ];
 
 fn active_scope(s: &App) -> ServerScope {
@@ -215,6 +218,7 @@ fn reset(s: &mut App) {
     LAST_OPERATION.set(None);
     STATUS_STAGE.set(0);
     ACTIVITY_DIRTY_TRACE.set(None);
+    v11::reset(s);
     s.settings.new_navigation.mode = crate::settings::new_navigation::NavMode::Registry;
     let platform = s.host_platform();
     let alpha = normalized(s, "alpha");
@@ -331,6 +335,7 @@ fn reset(s: &mut App) {
             ],
             "expanded": { (alpha_key): true },
         }),
+        7 => v11::fixture_value(s),
         _ => json!({ "version": "workspace-registry.v1", "entries": [], "scrollTop": 0 }),
     };
     let scope = active_scope(s);
@@ -532,6 +537,9 @@ fn view(s: &App, p: &Pal) -> El {
                 ))
                 .color(p.faint),
             );
+    }
+    if *s.fixture_run.variant == 7 {
+        root = root.child(v11::panel(s, p));
     }
     root.child(
         text("Evidence\nModel/Story evidence only — in-memory fixture (persists() == false), not real-host SQLite/localStorage persistence evidence.")

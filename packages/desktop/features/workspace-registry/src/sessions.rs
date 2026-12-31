@@ -2,7 +2,7 @@
 //! (UI-03, STAT-04/06/07). Cache state and bounded eviction live in `session_cache.rs`; no Rune
 //! widgets live here, and render only reads cached `Rc` slices without calling `host.session_rows`.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use opencode_kit::servers::ServerScope;
 
@@ -84,6 +84,24 @@ pub(crate) fn expanded_changed(
     if !needs_mutation {
         return;
     }
+    // Protect every currently expanded visible directory, not just the toggled key, because
+    // `request_row` runs `trim_directory_entries` and may evict non-protected `Loaded` rows.
+    let protected: HashSet<String> = if expanded {
+        let reg = host.registry();
+        let platform = host.host_platform();
+        let mut keys = HashSet::new();
+        if let Some(doc) = reg.get(scope) {
+            for entry in doc.visible() {
+                let dir_key = directory_key(&entry.directory, platform);
+                if !dir_key.is_empty() && doc.expanded(&dir_key) {
+                    keys.insert(dir_key);
+                }
+            }
+        }
+        keys
+    } else {
+        HashSet::new()
+    };
     let state = host.registry_mut();
     let Some(scope_state) = state.scopes.get_mut(scope) else {
         return;
@@ -101,7 +119,6 @@ pub(crate) fn expanded_changed(
             }
         };
         if should_request {
-            let protected: HashSet<String> = HashSet::from([key.to_owned()]);
             store.request_row(key, &protected);
         }
     } else if matches!(store.entries.get(key), Some(RowLoad::Requested { .. })) {
@@ -443,16 +460,6 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
         .into_iter()
         .filter(|row| !tombstone_ids.contains(&row.id))
         .collect();
-    let mut snapshot_index: BTreeMap<String, String> = BTreeMap::new();
-    for row in &filtered {
-        if row.server != server || row.parent_id.is_some() {
-            continue;
-        }
-        let key = directory_key(&row.directory, platform);
-        if !key.is_empty() && expanded.contains(&key) {
-            snapshot_index.entry(row.id.clone()).or_insert(key);
-        }
-    }
     let grouped = project::group_for_directories(&filtered, &expanded, &server, platform);
     let state = host.registry_mut();
     let Some(scope_state) = state.scopes.get_mut(&scope) else {
@@ -482,14 +489,7 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
         applied_keys.insert(key.clone());
     }
     if !applied_keys.is_empty() {
-        store
-            .row_index
-            .retain(|_, entry| !applied_keys.contains(&entry.dir));
-        for (id, dir) in &snapshot_index {
-            if applied_keys.contains(dir) && !store.tombstones.contains_key(id) {
-                store.index_session(id, dir);
-            }
-        }
+        store.reindex_directories(&applied_keys, &grouped);
         store.bump_rows();
         changed = true;
     }

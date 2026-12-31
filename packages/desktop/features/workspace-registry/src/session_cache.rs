@@ -4,7 +4,7 @@
 //! rules stay in one place while `sessions.rs` owns event routing, reconnect handling and the
 //! per-frame load flush. Eviction follows epoch and recency sequence order, never map key order.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use opencode_kit::servers::ServerKey;
@@ -220,19 +220,14 @@ impl SessionStore {
     }
 
     /// Evicts the least-recently-touched unlocked directory entries in one batch, protecting the
-    /// `protected` open rows and any in-flight `Requested` rows.
+    /// `protected` open rows and any in-flight `Requested` rows. `directory_trim_needed` and
+    /// `candidates` count the same non-protected, non-`Requested` set, so trimming that count to
+    /// `MAX_DIRECTORY_ENTRIES - DIRECTORY_LRU_HYSTERESIS` always converges below the cap.
     pub(crate) fn trim_directory_entries(&mut self, protected: &HashSet<String>) -> bool {
         if !self.directory_trim_needed(protected) {
             return false;
         }
-        let protected_present = self
-            .entries
-            .keys()
-            .filter(|key| protected.contains(*key))
-            .count();
-        let target = MAX_DIRECTORY_ENTRIES
-            .saturating_sub(DIRECTORY_LRU_HYSTERESIS)
-            .max(protected_present);
+        let target = MAX_DIRECTORY_ENTRIES.saturating_sub(DIRECTORY_LRU_HYSTERESIS);
         let mut candidates: Vec<(u64, String)> = self
             .entries
             .iter()
@@ -242,21 +237,16 @@ impl SessionStore {
             .map(|(key, _)| (self.dir_lru.get(key).copied().unwrap_or(0), key.clone()))
             .collect();
         candidates.sort_unstable();
-        let mut evictable = candidates.len();
-        let mut changed = false;
-        for (_, key) in candidates {
-            if evictable <= target {
-                break;
-            }
+        let remove = candidates.len().saturating_sub(target);
+        if remove == 0 {
+            return false;
+        }
+        for (_, key) in candidates.into_iter().take(remove) {
             self.entries.remove(&key);
             self.dir_lru.remove(&key);
-            evictable -= 1;
-            changed = true;
         }
-        if changed {
-            self.shrink_caches_after_bulk_change();
-        }
-        changed
+        self.shrink_caches_after_bulk_change();
+        true
     }
 
     /// Evicts the oldest tombstone epoch first so fresh deletions can never be pushed out by
@@ -312,6 +302,54 @@ impl SessionStore {
                 seq,
             },
         );
+        self.trim_row_index();
+    }
+
+    /// Rebuilds `row_index` for refreshed `applied` directories from their rendered `grouped`
+    /// rows only (never uncapped tail rows beyond the display limit). Sessions still rendered
+    /// in the same directory keep their existing recency `seq`; newly indexed rows receive `seq`
+    /// in ascending `activity` order (oldest first, newest last) so `trim_row_index` evicts
+    /// least-recently-active rows first and keeps newest/displayed rows longest.
+    pub(crate) fn reindex_directories(
+        &mut self,
+        applied: &BTreeSet<String>,
+        grouped: &HashMap<String, Rc<[RegistrySession]>>,
+    ) {
+        let mut rendered: BTreeMap<String, (String, i64)> = BTreeMap::new();
+        for dir in applied {
+            if let Some(rows) = grouped.get(dir) {
+                for row in rows.iter() {
+                    if !row.id.is_empty() && !self.tombstones.contains_key(&row.id) {
+                        rendered.insert(row.id.clone(), (dir.clone(), row.activity));
+                    }
+                }
+            }
+        }
+        self.row_index.retain(|id, entry| match rendered.get(id) {
+            Some((dir, _)) => dir == &entry.dir,
+            None => !applied.contains(&entry.dir),
+        });
+        let mut ordered: Vec<(&String, &String, i64)> = rendered
+            .iter()
+            .map(|(id, (dir, activity))| (id, dir, *activity))
+            .collect();
+        // `descending()` session ids sort newest-first lexicographically, so equal-activity ties
+        // order by id descending to give newer ids the larger `seq`.
+        ordered.sort_unstable_by(|left, right| {
+            left.2.cmp(&right.2).then_with(|| right.0.cmp(left.0))
+        });
+        for (id, dir, _) in ordered {
+            if !self.row_index.contains_key(id) {
+                let seq = self.next_lru_seq();
+                self.row_index.insert(
+                    id.clone(),
+                    IndexEntry {
+                        dir: dir.clone(),
+                        seq,
+                    },
+                );
+            }
+        }
         self.trim_row_index();
     }
 

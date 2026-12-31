@@ -20,9 +20,11 @@ pub mod time;
 pub mod view;
 
 mod actions;
+mod scroll;
 pub(crate) mod focus;
 pub(crate) mod session_cache;
 pub use actions::*;
+pub use scroll::{ScrollEffect, ScrollEvent, ScrollInput, ScrollPhase, ScrollState, scroll_step};
 
 pub use host::{
     ContextMenuPick, OpenTabInfo, OpenTabKind, RegistrySession, RegistryStatus,
@@ -37,7 +39,6 @@ pub use state::{State, has_expanded_rows, has_visible_time_rows};
 pub use status::RegistryStatusCandidates;
 
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use opencode_kit::servers::ServerScope;
 use rune::Tx;
@@ -46,7 +47,7 @@ use serde_json::Value;
 use crate::actions::{bump_generation, close_dialog_without_focus, sync_spelling};
 use crate::host::STORAGE_NAMESPACE;
 use crate::state::{
-    DialogState, DragEvent, DragState, MenuState, Phase, ScopeState, SessionFocusRestore, drag_step,
+    DragEvent, DragState, MenuState, Phase, ScopeState, SessionFocusRestore, drag_step,
 };
 
 pub const RENAME_OVERLAY_ID: &str = "dialog.workspace_registry.rename";
@@ -120,28 +121,34 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
                     .unwrap_or_default();
                 let state = host.registry_mut();
                 let rendered = state.rendered(scope);
-                let scope_state = state
-                    .scopes
-                    .entry(scope.clone())
-                    .or_insert_with(|| ScopeState::new(Phase::Ready(WorkspaceRegistry::default())));
-                if phase_tag == 1 && scope_state.phase.document() != Some(&doc) {
-                    scope_state.generation = scope_state.generation.wrapping_add(1).max(1);
-                    scope_state.spelling_checked.set(false);
-                    scope_state.spelling_stamp.set(None);
+                let (generation, cancel_wake) = {
+                    let scope_state = state
+                        .scopes
+                        .entry(scope.clone())
+                        .or_insert_with(|| ScopeState::new(Phase::Ready(WorkspaceRegistry::default())));
+                    if phase_tag == 1 && scope_state.phase.document() != Some(&doc) {
+                        scope_state.generation = scope_state.generation.wrapping_add(1).max(1);
+                        scope_state.spelling_checked.set(false);
+                        scope_state.spelling_stamp.set(None);
+                    }
+                    let target_arg = doc.scroll_top();
+                    let prev_obs = scope_state.scroll.borrow().observed;
+                    let observed_arg = if rendered && prev_obs > 0.0 { prev_obs } else { 0.0 };
+                    scope_state.phase = Phase::Ready(doc);
+                    scope_state.sessions.borrow_mut().clear();
+                    let fx = {
+                        let mut m = scope_state.scroll.borrow_mut();
+                        scroll_step(&mut m, ScrollEvent::Reset { target: target_arg, observed: observed_arg })
+                    };
+                    let cancel_wake = fx.iter().any(|e| matches!(e, ScrollEffect::CancelWake));
+                    (scope_state.generation, cancel_wake)
+                };
+                if cancel_wake {
+                    state.pending_scroll_wake_cancel.set(true);
                 }
-                let saved = doc.scroll_top();
-                let restoring = scope_state.scroll.restore_issued.get();
-                scope_state.phase = Phase::Ready(doc);
-                scope_state.scroll.saved.set(saved);
-                if !(rendered && scope_state.scroll.observed.get() > 0.0) {
-                    scope_state.scroll.observed.set(0.0);
+                if rendered {
+                    state.push_scroll_input(scope.clone(), generation, ScrollInput::Rendered);
                 }
-                if !restoring {
-                    scope_state.scroll.restore_pending.set(true);
-                    scope_state.scroll.restore_issued.set(false);
-                }
-                scope_state.scroll.restore_armed.set(false);
-                scope_state.sessions.borrow_mut().clear();
                 return true;
             }
             _ => return false,
@@ -153,21 +160,30 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
             .as_ref()
             .map(|value| WorkspaceRegistry::from_json_for(value, host.host_platform()))
             .unwrap_or_default();
-        let saved = doc.scroll_top();
+        let target_arg = doc.scroll_top();
         let state = host.registry_mut();
         let rendered = state.rendered(scope);
-        let scope_state = state
-            .scopes
-            .entry(scope.clone())
-            .or_insert_with(|| ScopeState::new(Phase::Booted(WorkspaceRegistry::default())));
-        scope_state.phase = Phase::Booted(doc);
-        scope_state.scroll.saved.set(saved);
-        if !(rendered && scope_state.scroll.observed.get() > 0.0) {
-            scope_state.scroll.observed.set(0.0);
+        let (generation, cancel_wake) = {
+            let scope_state = state
+                .scopes
+                .entry(scope.clone())
+                .or_insert_with(|| ScopeState::new(Phase::Booted(WorkspaceRegistry::default())));
+            let prev_obs = scope_state.scroll.borrow().observed;
+            let observed_arg = if rendered && prev_obs > 0.0 { prev_obs } else { 0.0 };
+            scope_state.phase = Phase::Booted(doc);
+            let fx = {
+                let mut m = scope_state.scroll.borrow_mut();
+                scroll_step(&mut m, ScrollEvent::Reset { target: target_arg, observed: observed_arg })
+            };
+            let cancel_wake = fx.iter().any(|e| matches!(e, ScrollEffect::CancelWake));
+            (scope_state.generation, cancel_wake)
+        };
+        if cancel_wake {
+            state.pending_scroll_wake_cancel.set(true);
         }
-        scope_state.scroll.restore_pending.set(true);
-        scope_state.scroll.restore_issued.set(false);
-        scope_state.scroll.restore_armed.set(false);
+        if rendered {
+            state.push_scroll_input(scope.clone(), generation, ScrollInput::Rendered);
+        }
         return true;
     }
     if phase_tag == 0 && !exists {
@@ -178,87 +194,6 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
         return true;
     }
     false
-}
-
-fn drain_scroll(host: &mut dyn WorkspaceRegistryHost) {
-    if !host.registry_enabled() {
-        return;
-    }
-    let pending = host.registry().scroll_sink.borrow_mut().take();
-    let Some((scope, offset)) = pending else {
-        return;
-    };
-    if !offset.is_finite() || offset < 0.0 || host.active_scope() != scope {
-        return;
-    }
-    let persists = host.persists();
-    let write = {
-        let Some(scope_state) = host.registry().scopes.get(&scope) else {
-            return;
-        };
-        let scroll = Rc::clone(&scope_state.scroll);
-        scroll.observed.set(offset);
-        if scroll.restore_pending.get() {
-            if offset > 0.0 {
-                let restored = scroll.restore_issued.get();
-                scroll.restore_pending.set(false);
-                scroll.restore_issued.set(false);
-                // The one-shot restore may be clamped by the current viewport/content height;
-                // that clamped mount offset is not a user scroll and must not overwrite the saved
-                // offset. Several observer frames at the same landed offset can follow; ignore
-                // them until the user scrolls to a different offset (IN-03).
-                if restored {
-                    let saved = scroll.saved.get();
-                    scroll.restore_ignore.set((offset != saved).then_some(offset));
-                    return;
-                }
-            } else if scroll.saved.get() == 0.0 {
-                scroll.restore_pending.set(false);
-                return;
-            } else {
-                return;
-            }
-        }
-        if let Some(ignored) = scroll.restore_ignore.get() {
-            if offset == ignored {
-                return;
-            }
-            scroll.restore_ignore.set(None);
-        }
-        if scroll.saved.get() == offset {
-            return;
-        }
-        if !persists {
-            scroll.saved.set(offset);
-            return;
-        }
-        let Some(scope_state) = host.registry_mut().scopes.get_mut(&scope) else {
-            return;
-        };
-        let phase = std::mem::replace(&mut scope_state.phase, Phase::Waiting);
-        let (next, write) = match phase {
-            Phase::Waiting => (Phase::Waiting, None),
-            Phase::Booted(mut doc) => {
-                doc.set_scroll_top(offset);
-                (Phase::BootedDirty(doc), None)
-            }
-            Phase::BootedDirty(mut doc) => {
-                doc.set_scroll_top(offset);
-                (Phase::BootedDirty(doc), None)
-            }
-            Phase::Ready(mut doc) => {
-                doc.set_scroll_top(offset);
-                let value = doc.to_json();
-                (Phase::Ready(doc), Some((storage_key(&scope), value)))
-            }
-        };
-        scope_state.phase = next;
-        scroll.saved.set(offset);
-        write
-    };
-    if let Some((key, value)) = write {
-        host.storage_write_json(STORAGE_NAMESPACE, &key, &value);
-    }
 }
 
 fn drain_picked(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
@@ -292,10 +227,7 @@ fn drain_picked(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
 }
 
 fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &ServerScope) -> bool {
-    let stale = matches!(
-        &host.registry().dialog,
-        DialogState::Rename { scope, .. } | DialogState::Remove { scope, .. } if scope != active_scope
-    );
+    let stale = host.registry().dialog.scope().is_some_and(|scope| scope != active_scope);
     if !stale {
         return false;
     }
@@ -304,11 +236,11 @@ fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &Serve
 }
 
 /// Drops every Registry interaction artifact when leaving Registry mode: open dialogs close
-/// (clearing uncommitted rename input), drags reset, pending folder picks and scroll writes are
-/// discarded so the disabled mode cannot resurrect stale UI or persist later.
+/// (clearing uncommitted rename input), drags reset, pending folder picks and queued scroll
+/// observations are discarded so the disabled mode cannot resurrect stale UI or persist later.
 fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
     let mut changed = false;
-    if !matches!(host.registry().dialog, DialogState::Closed) {
+    if host.registry().dialog.is_open() {
         close_dialog_without_focus(host);
         changed = true;
     }
@@ -333,13 +265,25 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bo
         state.picked.borrow_mut().clear();
         changed = true;
     }
-    let has_scroll = state.scroll_sink.borrow().is_some();
+    let has_scroll = !state.scroll_inbox.borrow().is_empty();
     if has_scroll {
-        state.scroll_sink.borrow_mut().take();
+        state.scroll_inbox.borrow_mut().clear();
         changed = true;
     }
     let mut focus_reset = false;
+    let mut scroll_cancel = false;
     for scope_state in state.scopes.values_mut() {
+        let scroll_running = !matches!(scope_state.scroll.borrow().phase, ScrollPhase::Idle);
+        if scroll_running {
+            let fx = {
+                let mut m = scope_state.scroll.borrow_mut();
+                scroll_step(&mut m, ScrollEvent::Disabled)
+            };
+            if fx.iter().any(|e| matches!(e, ScrollEffect::CancelWake)) {
+                scroll_cancel = true;
+            }
+            changed = true;
+        }
         if !matches!(scope_state.focus_restore, SessionFocusRestore::Idle) {
             scope_state.focus_restore = SessionFocusRestore::Idle;
             focus_reset = true;
@@ -349,6 +293,10 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bo
             store.clear();
             changed = true;
         }
+    }
+    if scroll_cancel {
+        state.pending_scroll_wake_cancel.set(true);
+        changed = true;
     }
     if focus_reset {
         tx.cancel_wake(crate::focus::SESSION_FOCUS_WAKE_KEY);
@@ -368,10 +316,39 @@ fn prune_pending_picks(state: &mut State, active_scope: &ServerScope) -> bool {
     pruned || picked.len() != picked_before
 }
 
-/// Per-frame coordination: hydration gate, spelling adoption, folder-picker completions and
-/// coalesced scroll persistence. Also closes dialogs/drag state on a server switch, and closes
-/// every Registry artifact when the layout leaves Registry mode (no state reads/writes while off).
+/// Per-frame coordination on the real frame transaction: hydration gate, folder-picker
+/// completions, dialog/scope/drag cleanup, and session focus restoration last on real `tx`.
 pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool {
+    let mut changed = poll_host_steps(host, tx);
+    changed |= crate::focus::poll_focus_restore(host, now, tx);
+    changed
+}
+
+/// Post-stream pass at `DERIVE_TIMELINE` (once per frame on real `tx`): flushes pending session
+/// loads, adopts server spelling, then drains and executes scroll machine effects.
+pub fn after_stream(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool {
+    if !host.registry_enabled() {
+        if host.registry().pending_scroll_wake_cancel.replace(false) {
+            tx.cancel_wake(scroll::SCROLL_RESTORE_WAKE_KEY);
+        }
+        return false;
+    }
+    let scope = host.active_scope();
+    let has_doc = host.registry().scopes.get(&scope).is_some_and(|ss| ss.phase.document().is_some());
+    if !has_doc {
+        if host.registry().pending_scroll_wake_cancel.replace(false) {
+            tx.cancel_wake(scroll::SCROLL_RESTORE_WAKE_KEY);
+        }
+        return false;
+    }
+    let mut changed = crate::sessions::flush_loads(host);
+    let server = host.active_server();
+    changed |= sync_spelling(host, &scope, &server);
+    changed |= scroll::drain(host, now, tx);
+    changed
+}
+
+fn poll_host_steps(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
     if !host.registry_enabled() {
         if !host.registry().mode_enabled {
             return false;
@@ -381,11 +358,26 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool
         return changed;
     }
     let mut changed = false;
+    let active_scope = host.active_scope();
     if !host.registry().mode_enabled {
         host.registry_mut().mode_enabled = true;
         changed = true;
+        let reset_target = host.registry().get(&active_scope).map_or(0.0, WorkspaceRegistry::scroll_top);
+        if host.registry().scopes.get(&active_scope).is_some_and(|ss| ss.phase.document().is_some()) {
+            let fx = {
+                let state = host.registry();
+                if let Some(ss) = state.scopes.get(&active_scope) {
+                    let mut m = ss.scroll.borrow_mut();
+                    scroll_step(&mut m, ScrollEvent::Reset { target: reset_target, observed: 0.0 })
+                } else {
+                    Vec::new()
+                }
+            };
+            if fx.iter().any(|e| matches!(e, ScrollEffect::CancelWake)) {
+                host.registry().pending_scroll_wake_cancel.set(true);
+            }
+        }
     }
-    let active_scope = host.active_scope();
     changed |= close_stale_dialog(host, &active_scope);
     let scope_changed = host.registry().last_scope.as_ref() != Some(&active_scope);
     if scope_changed {
@@ -407,14 +399,26 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool
             host.registry_mut().menu = MenuState::Closed;
         }
         prune_pending_picks(host.registry_mut(), &active_scope);
-        let scroll_stale = host
-            .registry()
-            .scroll_sink
-            .borrow()
-            .as_ref()
-            .is_some_and(|(scope, _)| scope != &active_scope);
-        if scroll_stale {
-            host.registry().scroll_sink.borrow_mut().take();
+        host.registry().scroll_inbox.borrow_mut().clear();
+        let scroll_cancel = {
+            let state = host.registry();
+            let mut cancel = false;
+            for ss in state.scopes.values() {
+                let running = !matches!(ss.scroll.borrow().phase, ScrollPhase::Idle);
+                if running {
+                    let fx = {
+                        let mut m = ss.scroll.borrow_mut();
+                        scroll_step(&mut m, ScrollEvent::Disabled)
+                    };
+                    if fx.iter().any(|e| matches!(e, ScrollEffect::CancelWake)) {
+                        cancel = true;
+                    }
+                }
+            }
+            cancel
+        };
+        if scroll_cancel {
+            host.registry().pending_scroll_wake_cancel.set(true);
         }
         let mut focus_reset = false;
         for scope_state in host.registry_mut().scopes.values_mut() {
@@ -429,27 +433,21 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool
         changed = true;
     }
     changed |= hydrate_scope(host, &active_scope);
-    let server = host.active_server();
-    changed |= sync_spelling(host, &active_scope, &server);
-    if let Some(saved) = host.registry().take_scroll_restore(&active_scope) {
-        tx.scroll_to_instant_f64(crate::view::scroll_key(&active_scope), 0.0, saved);
-        changed = true;
-    }
     changed |= drain_picked(host, tx);
-    changed |= crate::sessions::flush_loads(host);
-    drain_scroll(host);
     if matches!(host.registry().drag, DragState::Dropped { .. }) {
         let _ = drag_step(&mut host.registry_mut().drag, DragEvent::Flush);
     }
-    changed |= crate::focus::poll_focus_restore(host, now, tx);
     changed
 }
 
 /// Runs the hydration/persist poll with an empty transaction, for startup/setup hooks where no
-/// frame transaction exists yet.
+/// frame transaction exists yet. Focus restoration is intentionally left to `poll`: stepping it
+/// on a throwaway `Tx` would read `focused() == None` and drop its focus/wake/cancel effects after
+/// mutating real state, stranding `PendingRestore` wakes or clobbering `Tracking`.
 pub fn prepare(host: &mut dyn WorkspaceRegistryHost, now: f64) -> bool {
+    let _ = now;
     let mut tx = Tx::default();
-    poll(host, now, &mut tx)
+    poll_host_steps(host, &mut tx)
 }
 
 /// Official UID order for NavSurface::Registry: each rendered workspace's session UIDs in tree
