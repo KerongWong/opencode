@@ -16,7 +16,7 @@
     {
       "number": "8",
       "name": "REG-10 可用性探针、row_open 统一与关联延期子句",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "9",
@@ -41,8 +41,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 3 of 7 · 29% · executing"
+    "label": "Advance to the next step (plan phase 9)",
+    "reason": "Phase 4 of 7 — needs a plan"
   },
-  "updated_at": "2026-12-31T08:00:53.351Z"
+  "updated_at": "2026-12-31T20:36:56.018Z"
 }
