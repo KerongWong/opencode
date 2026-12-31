@@ -177,20 +177,20 @@ Which phases cover which requirements. Every v1.1 requirement maps to exactly on
 | AOP-10 | Phase 10 | Pending |
 | AOP-11 | Phase 10 | Pending |
 | AOP-12 | Phase 10 | Pending |
-| AVL-01 | Phase 8 | Pending |
-| AVL-02 | Phase 8 | Pending |
-| AVL-03 | Phase 8 | Pending |
-| AVL-04 | Phase 8 | Pending |
-| AVL-05 | Phase 8 | Pending |
-| AVL-06 | Phase 8 | Pending |
-| AVL-07 | Phase 8 | Pending |
-| AVL-08 | Phase 8 | Pending |
-| AVL-09 | Phase 8 | Pending |
-| AVL-10 | Phase 8 | Pending |
-| AVL-11 | Phase 8 | Pending |
-| AVL-12 | Phase 8 | Pending |
-| AVL-13 | Phase 8 | Pending |
-| AVL-14 | Phase 8 | Pending |
+| AVL-01 | Phase 8 | Gaps Found |
+| AVL-02 | Phase 8 | Gaps Found |
+| AVL-03 | Phase 8 | Gaps Found |
+| AVL-04 | Phase 8 | Gaps Found |
+| AVL-05 | Phase 8 | Gaps Found |
+| AVL-06 | Phase 8 | Gaps Found |
+| AVL-07 | Phase 8 | Gaps Found |
+| AVL-08 | Phase 8 | Gaps Found |
+| AVL-09 | Phase 8 | Gaps Found |
+| AVL-10 | Phase 8 | Gaps Found |
+| AVL-11 | Phase 8 | Gaps Found |
+| AVL-12 | Phase 8 | Gaps Found |
+| AVL-13 | Phase 8 | Gaps Found |
+| AVL-14 | Phase 8 | Gaps Found |
 | ORM-01 | Phase 11 | Pending |
 | ORM-02 | Phase 11 | Pending |
 | ORM-03 | Phase 11 | Pending |

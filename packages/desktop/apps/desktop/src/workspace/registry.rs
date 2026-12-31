@@ -10,8 +10,8 @@ use std::rc::Rc;
 
 use opencode_feature_workspace_registry::dialog::{remove_view, rename_view};
 use opencode_feature_workspace_registry::{
-    ContextMenuPick, HostPlatform, OpenTabInfo, OpenTabKind, RegistrySession,
-    RegistryStatusCandidates, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, SessionEvent,
+    ContextMenuPick, HostPlatform, OpenTabInfo, OpenTabKind, ProbeBatch, ProbeCompletion,
+    RegistrySession, RegistryStatusCandidates, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, SessionEvent,
     State as RegistryState, WorkspaceRegistryHost,
 };
 use opencode_kernel::{AppEnv, Feature, KernelBuilder, OverlayRegistration, Slot};
@@ -22,6 +22,8 @@ use rune::{El, Tracked, Tx};
 use serde_json::Value;
 
 use crate::App;
+
+mod probe;
 
 pub(crate) static WORKSPACE_REGISTRY: Slot<RegistryState> = Slot::new();
 
@@ -102,6 +104,7 @@ pub(crate) fn stamp(s: &App) -> u64 {
         s.kernel.slots.version(&crate::tabs::sections::SECTIONS),
         crate::servers::version(),
         crate::servers::runtime::version(),
+        crate::servers::health::version(),
     )
         .hash(&mut h);
     if timed {
@@ -252,8 +255,8 @@ fn is_registry_activity_event(ty: &str) -> bool {
     )
 }
 
-/// Notification-only reconnect hook: clears the active scope's session cache/tombstones and
-/// schedules one full visible-table reload without any availability probe.
+/// Notification-only reconnect hook: schedules one availability re-probe over all visible rows
+/// and reloads session data only for open (`row_open`) rows.
 pub(crate) fn on_reconnected(s: &mut App) {
     if !registry_mode(s) {
         return;
@@ -291,6 +294,19 @@ impl WorkspaceRegistryHost for App {
 
     fn registry_enabled(&self) -> bool {
         registry_mode(self)
+    }
+
+    fn server_unavailable_for_draft(&self, server: &ServerKey) -> bool {
+        let h = crate::servers::health::get(server);
+        matches!(h.as_ref(), Some(opencode_servers::health::Health::Stopped)) || opencode_servers::health::is_failed(h.as_ref())
+    }
+
+    fn run_probe_work(&self, batch: ProbeBatch) {
+        probe::run_work(self, batch);
+    }
+
+    fn drain_probe_completions(&self) -> Vec<ProbeCompletion> {
+        probe::drain_done(self)
     }
 
     fn storage_ready(&self) -> bool {
@@ -523,6 +539,7 @@ impl Feature<App> for RegistryFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&WORKSPACE_REGISTRY);
+        builder.register_slot(&probe::PROBE_POOL);
         builder.register_overlay(
             OverlayRegistration::<App>::new(RENAME_OVERLAY_ID)
                 .with_is_open(|s| {
@@ -557,6 +574,7 @@ impl Feature<App> for RegistryFeature {
         builder.add_setup("workspace_registry.prepare", |s, _waker| {
             sync(s);
         });
+        builder.add_close("workspace_registry.close", probe::close_window);
         builder.schedule(
             crate::tick::stage::INGEST_HYDRATE,
             "workspace_registry.poll",

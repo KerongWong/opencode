@@ -83,7 +83,33 @@
   4. An unavailable row retains More/right-click/`Shift+F10` menu, drag reorder (persisting only visible order), Rename, and Remove with normal dialog cancel semantics; unavailable rows do not fetch/reload session batches while open available rows lazy-load once and reconnect reloads sessions only for open rows (collapsed/unavailable stay collapsed), and incremental events never re-probe; quick-new is disabled on unavailable rows with localized reason tooltip/accessible description (server-unavailable reason via cached read-only health when applicable, no new polling) and activation does nothing, while available rows keep official quick-new; availability is memory-only per server scope and mode-off stops all probing with zero Registry reads/writes (AVL-11, AVL-12, AVL-13, AVL-14).
   5. `Workspaces/Registry` appends variant `8` `("Availability", 8)` with an interactive unavailable fixture (seeded unavailable + `expanded: true` proving `open=false` while `to_json` keeps `expanded: true`, menu/drag retained) and pure availability step trace (cap 4, prior preservation, stale attempt ignored, incremental zero-probe); en/zh keys are added; build, feature clippy `-D warnings`, `pwsh scripts/web.ps1 -Check`, `pwsh scripts/guardrails.ps1` 14/14, and the manual untracked `.rs` check pass within line budgets; early-gate and synthetic real-host evidence are labeled separately; `DC-16`/`DC-17` dispositions are recorded and human-attended visual/UIA rows stay `pending (manual/human-attended)` (AVL-14).
 **Research flag**: Flag `--research-phase 8` (narrow, adapter field validation) — confirm `GET /api/debug/location` response shape/auth and non-empty cached `L` behavior on cold sidecar + standalone `opencode serve` (never fall back to `location=None`/`GET /api/location`); validate K=4 resident worker wake/zero-idle-poll details on native queue and wasm32 `spawn_local`; verify `probe_client` server matching for non-active `ServerKey` and `Server::is_local` behavior.
-**Plans**: TBD
+**Plans**: 7/9 plans executed (08-08 and 08-09 gap-closure plans pending)
+**Wave 1**
+- [x] 08-01-PLAN.md
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 08-02-PLAN.md
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 08-03-PLAN.md
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 08-04-PLAN.md
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 08-05-PLAN.md
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 08-06-PLAN.md
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 08-07-PLAN.md
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 08-08-PLAN.md
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 08-09-PLAN.md
 **UI hint**: yes
 
 ### Phase 9: UI-05 会话水位线与 Show more
@@ -179,7 +205,7 @@ Phases execute in numeric order: 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
 |-------|-----------|----------------|--------|-----------|
 | 6. 会话缓存、事件桥与焦点恢复技术债清理 | v1.1 | 4/4 | Complete    | 2026-12-31 |
 | 7. 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝 | v1.1 | 4/4 | Complete    | 2026-12-31 |
-| 8. REG-10 可用性探针、row_open 统一与关联延期子句 | v1.1 | 0/TBD | Not started | - |
+| 8. REG-10 可用性探针、row_open 统一与关联延期子句 | v1.1 | 7/8 | In Progress | - |
 | 9. UI-05 会话水位线与 Show more | v1.1 | 0/TBD | Not started | - |
 | 10. UI-06 添加后自动打开显式状态机与边缘 driver | v1.1 | 0/TBD | Not started | - |
 | 11. 独立孤立 expanded 维护 API 与 UI 入口 | v1.1 | 0/TBD | Not started | - |

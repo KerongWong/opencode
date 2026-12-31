@@ -20,10 +20,16 @@ pub mod time;
 pub mod view;
 
 mod actions;
+mod availability;
 mod scroll;
 pub(crate) mod focus;
 pub(crate) mod session_cache;
 pub use actions::*;
+pub use availability::{
+    AvailabilityEffect, AvailabilityEvent, AvailabilityState, KnownAvailability, MAX_CONCURRENT_PROBES,
+    ProbeAnswer, ProbeBatch, ProbeCompletion, ProbeControl, ProbeFailKind, ProbeItem, ProbeTag,
+    RowAvailability, availability_step, seed_availability_for_fixture,
+};
 pub use scroll::{ScrollEffect, ScrollEvent, ScrollInput, ScrollPhase, ScrollState, scroll_step};
 
 pub use host::{
@@ -239,6 +245,7 @@ fn close_stale_dialog(host: &mut dyn WorkspaceRegistryHost, active_scope: &Serve
 /// (clearing uncommitted rename input), drags reset, pending folder picks and queued scroll
 /// observations are discarded so the disabled mode cannot resurrect stale UI or persist later.
 fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
+    crate::availability::on_mode_disabled_cleanup(host);
     let mut changed = false;
     if host.registry().dialog.is_open() {
         close_dialog_without_focus(host);
@@ -324,13 +331,14 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool
     changed
 }
 
-/// Post-stream pass at `DERIVE_TIMELINE` (once per frame on real `tx`): flushes pending session
-/// loads, adopts server spelling, then drains and executes scroll machine effects.
+/// Post-stream pass at `DERIVE_TIMELINE` (once per frame on real `tx`): drains availability first,
+/// then session loads, adopts server spelling and drains scroll machine effects.
 pub fn after_stream(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool {
     if !host.registry_enabled() {
         if host.registry().pending_scroll_wake_cancel.replace(false) {
             tx.cancel_wake(scroll::SCROLL_RESTORE_WAKE_KEY);
         }
+        crate::availability::flush_probe_wake_cancels(host, tx);
         return false;
     }
     let scope = host.active_scope();
@@ -339,9 +347,12 @@ pub fn after_stream(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx)
         if host.registry().pending_scroll_wake_cancel.replace(false) {
             tx.cancel_wake(scroll::SCROLL_RESTORE_WAKE_KEY);
         }
+        crate::availability::flush_probe_wake_cancels(host, tx);
         return false;
     }
-    let mut changed = crate::sessions::flush_loads(host);
+    crate::availability::flush_probe_wake_cancels(host, tx);
+    let mut changed = crate::availability::poll(host, now, tx);
+    changed |= crate::sessions::flush_loads(host);
     let server = host.active_server();
     changed |= sync_spelling(host, &scope, &server);
     changed |= scroll::drain(host, now, tx);
@@ -382,6 +393,7 @@ fn poll_host_steps(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
     let scope_changed = host.registry().last_scope.as_ref() != Some(&active_scope);
     if scope_changed {
         let previous = host.registry_mut().last_scope.replace(active_scope.clone());
+        crate::availability::on_scope_leave(host);
         if let Some(previous) = previous.filter(|previous| previous != &active_scope) {
             bump_generation(host, &previous);
             if let Some(scope_state) = host.registry_mut().scopes.get_mut(&previous) {
@@ -457,16 +469,17 @@ pub fn nav_order(host: &dyn WorkspaceRegistryHost) -> Vec<String> {
     let platform = host.host_platform();
     let mut order = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    let Some(doc) = host.registry().get(&scope) else {
+    let reg = host.registry();
+    let Some(doc) = reg.get(&scope) else {
         return order;
     };
     let visible = doc.visible();
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
-        if !doc.expanded(&key) {
+        if !reg.row_open(&scope, &key) {
             continue;
         }
-        let sessions = host.registry().sessions_for(&scope, &key);
+        let sessions = reg.rendered_sessions_for(&scope, &key);
         for session in sessions.iter() {
             if seen.insert(session.uid.clone()) {
                 order.push(session.uid.clone());
@@ -480,16 +493,17 @@ pub fn unread_uids(host: &dyn WorkspaceRegistryHost) -> HashSet<String> {
     let scope = host.active_scope();
     let platform = host.host_platform();
     let mut unread = HashSet::new();
-    let Some(doc) = host.registry().get(&scope) else {
+    let reg = host.registry();
+    let Some(doc) = reg.get(&scope) else {
         return unread;
     };
     let visible = doc.visible();
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
-        if !doc.expanded(&key) {
+        if !reg.row_open(&scope, &key) {
             continue;
         }
-        let sessions = host.registry().sessions_for(&scope, &key);
+        let sessions = reg.rendered_sessions_for(&scope, &key);
         for session in sessions.iter() {
             if matches!(
                 session.status.resolve(),
@@ -509,16 +523,17 @@ pub fn unread_uids(host: &dyn WorkspaceRegistryHost) -> HashSet<String> {
 pub fn reveal_uid(host: &dyn WorkspaceRegistryHost, uid: &str, tx: &mut Tx) -> bool {
     let scope = host.active_scope();
     let platform = host.host_platform();
-    let Some(doc) = host.registry().get(&scope) else {
+    let reg = host.registry();
+    let Some(doc) = reg.get(&scope) else {
         return false;
     };
     let visible = doc.visible();
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
-        if !doc.expanded(&key) {
+        if !reg.row_open(&scope, &key) {
             continue;
         }
-        let sessions = host.registry().sessions_for(&scope, &key);
+        let sessions = reg.rendered_sessions_for(&scope, &key);
         if let Some(session) = sessions.iter().find(|session| session.uid == uid) {
             tx.scroll_into_view_in(
                 view::scroll_key(&scope),

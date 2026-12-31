@@ -1,10 +1,11 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use opencode_kit::servers::ServerScope;
 use rune::{TextEdit, Tx};
 
+use crate::availability::ScopeAvailability;
 use crate::host::{RegistrySession, WorkspaceRegistryHost};
 use crate::model::WorkspaceRegistry;
 use crate::path::directory_key;
@@ -45,6 +46,7 @@ pub(crate) struct ScopeState {
     pub(crate) generation: u64,
     pub(crate) scroll: RefCell<ScrollState>,
     pub(crate) sessions: RefCell<SessionStore>,
+    pub(crate) availability: RefCell<ScopeAvailability>,
     pub(crate) spelling_checked: Cell<bool>,
     pub(crate) spelling_stamp: Cell<Option<u64>>,
     pub(crate) focus_restore: SessionFocusRestore,
@@ -58,6 +60,7 @@ impl ScopeState {
             generation: 1,
             scroll: RefCell::new(ScrollState::new(saved)),
             sessions: RefCell::new(SessionStore::default()),
+            availability: RefCell::new(ScopeAvailability::default()),
             spelling_checked: Cell::new(false),
             spelling_stamp: Cell::new(None),
             focus_restore: SessionFocusRestore::Idle,
@@ -353,6 +356,30 @@ impl State {
         self.scopes.get(scope).and_then(|state| state.phase.document())
     }
 
+    /// Whether the runtime availability machine currently forces `key` closed.
+    pub fn is_unavailable(&self, scope: &ServerScope, key: &str) -> bool {
+        self.scopes
+            .get(scope)
+            .is_some_and(|ss| ss.availability.borrow().row_forces_closed(key))
+    }
+
+    /// Single effective open rule: persisted `expanded` and not forced closed by availability.
+    pub fn row_open(&self, scope: &ServerScope, key: &str) -> bool {
+        self.get(scope).is_some_and(|doc| doc.expanded(key)) && !self.is_unavailable(scope, key)
+    }
+
+    /// Keys of visible rows whose effective open state is true.
+    pub fn open_keys(&self, scope: &ServerScope) -> HashSet<String> {
+        self.get(scope).map_or_else(HashSet::new, |doc| {
+            let platform = crate::path::HostPlatform::current();
+            doc.visible()
+                .into_iter()
+                .map(|entry| directory_key(&entry.directory, platform))
+                .filter(|key| !key.is_empty() && self.row_open(scope, key))
+                .collect()
+        })
+    }
+
     /// Shared queue receiving picked folder paths from the host picker callback.
     pub fn picked_queue(&self) -> PickedQueue {
         Rc::clone(&self.picked)
@@ -400,6 +427,16 @@ impl State {
         scope_state.sessions.borrow().rows_for(dir_key)
     }
 
+    /// Full cached session slice for an open workspace row (`row_open`), empty when collapsed or
+    /// forced closed. Phase 9 replaces only this helper for waterline slices.
+    pub(crate) fn rendered_sessions_for(&self, scope: &ServerScope, dir_key: &str) -> Rc<[RegistrySession]> {
+        if self.row_open(scope, dir_key) {
+            self.sessions_for(scope, dir_key)
+        } else {
+            Rc::from(Vec::new())
+        }
+    }
+
     pub(crate) fn session_dir_key(&self, scope: &ServerScope, id: &str) -> Option<String> {
         self.scopes
             .get(scope)?
@@ -432,33 +469,35 @@ impl State {
     }
 }
 
-/// Whether any visible workspace row of the active scope is expanded. Used by the adapter stamp so
-/// collapsed-only sidebars do not hash or subscribe to session sources.
+/// Whether any visible workspace row of the active scope is open (`row_open`). Used by the adapter
+/// stamp so collapsed-only sidebars do not hash or subscribe to session sources.
 pub fn has_expanded_rows(host: &dyn WorkspaceRegistryHost) -> bool {
     let scope = host.active_scope();
     let platform = host.host_platform();
-    let Some(doc) = host.registry().get(&scope) else {
+    let reg = host.registry();
+    let Some(doc) = reg.get(&scope) else {
         return false;
     };
     doc.visible().into_iter().any(|entry| {
         let key = directory_key(&entry.directory, platform);
-        !key.is_empty() && doc.expanded(&key)
+        !key.is_empty() && reg.row_open(&scope, &key)
     })
 }
 
-/// Whether any expanded visible row currently renders at least one cached session (and therefore
+/// Whether any open visible row currently renders at least one cached session (and therefore
 /// relative-time text). Read-only: never calls a host session query.
 pub fn has_visible_time_rows(host: &dyn WorkspaceRegistryHost) -> bool {
     let scope = host.active_scope();
     let platform = host.host_platform();
-    let Some(doc) = host.registry().get(&scope) else {
+    let reg = host.registry();
+    let Some(doc) = reg.get(&scope) else {
         return false;
     };
     for entry in doc.visible() {
         let key = directory_key(&entry.directory, platform);
         if !key.is_empty()
-            && doc.expanded(&key)
-            && !host.registry().sessions_for(&scope, &key).is_empty()
+            && reg.row_open(&scope, &key)
+            && !reg.rendered_sessions_for(&scope, &key).is_empty()
         {
             return true;
         }

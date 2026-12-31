@@ -10,6 +10,7 @@ use opencode_ui::popup::{Menu, PopupAnchor};
 use rune::Tx;
 use serde_json::Value;
 
+use crate::availability::{ProbeBatch, ProbeCompletion};
 use crate::path::HostPlatform;
 use crate::state::State;
 use crate::status::RegistryStatusCandidates;
@@ -91,6 +92,13 @@ pub trait WorkspaceRegistryHost: AppEnv + AppFeedback + AppOverlays + 'static {
     /// Whether the layout setting currently selects the custom Registry sidebar. When false the
     /// feature performs no storage reads or writes.
     fn registry_enabled(&self) -> bool;
+
+    /// Read-only official cached server health for quick-new disable; never issues HTTP or polls.
+    fn server_unavailable_for_draft(&self, _server: &ServerKey) -> bool { false }
+    /// Dispatches owned probe work items to the adapter's bounded probe pool; never exposes Server types on this trait.
+    fn run_probe_work(&self, _batch: ProbeBatch) {}
+    /// Drains completed probe answers accumulated by the adapter probe pool.
+    fn drain_probe_completions(&self) -> Vec<ProbeCompletion> { Vec::new() }
 
     fn storage_ready(&self) -> bool;
     fn storage_boot_readable(&self) -> bool {

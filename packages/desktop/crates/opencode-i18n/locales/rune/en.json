@@ -900,6 +900,8 @@
   "rune.registry.newDraftIn": "New conversation in {{title}}",
   "rune.registry.workspaceActions": "Workspace actions for {{title}}",
   "rune.registry.noSessions": "No sessions yet",
+  "rune.registry.unavailable": "Folder unavailable",
+  "rune.registry.unavailable.description": "Folder is unavailable on its server. You can still rename, reorder, or remove this workspace.",
   "rune.registry.sessionStatus": "{{title}} ({{status}})",
   "rune.registry.status.failed": "failed",
   "rune.registry.status.approval": "awaiting approval",

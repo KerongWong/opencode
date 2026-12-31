@@ -63,6 +63,7 @@ pub(crate) fn expanded_changed(
     if key.is_empty() || !host.registry().scopes.contains_key(scope) {
         return;
     }
+    let effective_open = expanded && host.registry().row_open(scope, key);
     let server = host.active_server();
     let needs_mutation = {
         let Some(scope_state) = host.registry().scopes.get(scope) else {
@@ -71,7 +72,7 @@ pub(crate) fn expanded_changed(
         let store = scope_state.sessions.borrow();
         if store.server.as_ref() != Some(&server) {
             true
-        } else if expanded {
+        } else if effective_open {
             match store.entries.get(key) {
                 None | Some(RowLoad::Unloaded) => true,
                 Some(RowLoad::Requested { .. }) => store.dirty.contains(key),
@@ -84,21 +85,10 @@ pub(crate) fn expanded_changed(
     if !needs_mutation {
         return;
     }
-    // Protect every currently expanded visible directory, not just the toggled key, because
+    // Protect every currently open visible directory, not just the toggled key, because
     // `request_row` runs `trim_directory_entries` and may evict non-protected `Loaded` rows.
-    let protected: HashSet<String> = if expanded {
-        let reg = host.registry();
-        let platform = host.host_platform();
-        let mut keys = HashSet::new();
-        if let Some(doc) = reg.get(scope) {
-            for entry in doc.visible() {
-                let dir_key = directory_key(&entry.directory, platform);
-                if !dir_key.is_empty() && doc.expanded(&dir_key) {
-                    keys.insert(dir_key);
-                }
-            }
-        }
-        keys
+    let protected: HashSet<String> = if effective_open {
+        host.registry().open_keys(scope)
     } else {
         HashSet::new()
     };
@@ -108,7 +98,7 @@ pub(crate) fn expanded_changed(
     };
     let mut store = scope_state.sessions.borrow_mut();
     let server_changed = store.ensure_server(&server);
-    if expanded {
+    if effective_open {
         let should_request = if server_changed {
             true
         } else {
@@ -261,8 +251,8 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
     }
 }
 
-/// Reconnect notification: clears active-scope session caches/maps/tombstones and schedules a
-/// reload of the active scope's expanded rows without any availability probe.
+/// Reconnect notification: clears active-scope session caches/maps/tombstones and schedules one
+/// availability re-probe over all visible rows plus the existing session reload seam.
 pub fn session_reconnected(host: &mut dyn WorkspaceRegistryHost) -> bool {
     if !host.registry_enabled() || !host.registry().scopes.contains_key(&host.active_scope()) {
         return false;
@@ -280,6 +270,8 @@ pub fn session_reconnected(host: &mut dyn WorkspaceRegistryHost) -> bool {
     store.clear();
     store.server = Some(server);
     store.reload = ReloadState::Pending;
+    drop(store);
+    crate::availability::request_reconnect_round(&mut scope_state.availability.borrow_mut());
     true
 }
 
@@ -294,30 +286,32 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
     let scope = host.active_scope();
     let server = host.active_server();
     let platform = host.host_platform();
-    // `visible_set` is the retention domain for cached entries/index rows; request, dirty-refresh,
-    // stamp-refresh and collapsed-request cancellation use the load domain. Phase 6 keeps that
-    // load domain on expanded visible rows; Phase 8 will switch this seam to `open`/`row_open`.
-    let (visible_set, expanded) = {
-        let Some(scope_state) = host.registry().scopes.get(&scope) else {
+    // `visible_set` is the retention domain for cached `entries`/`dir_lru`/`dirty`/`row_index`;
+    // request, dirty-refresh, lazy-load, stamp-refresh, trim and non-open request cancellation use
+    // the open load domain (`row_open` rows), with `open_ordered` preserving `doc.visible()` order.
+    let (visible_set, open_keys, open_ordered) = {
+        let reg = host.registry();
+        let Some(scope_state) = reg.scopes.get(&scope) else {
             return false;
         };
         let Some(doc) = scope_state.phase.document() else {
             return false;
         };
+        let open_keys = reg.open_keys(&scope);
         let mut visible_set: HashSet<String> = HashSet::new();
-        let mut expanded: HashSet<String> = HashSet::new();
+        let mut open_ordered: Vec<String> = Vec::new();
         for entry in doc.visible() {
             let key = directory_key(&entry.directory, platform);
             if key.is_empty() || !visible_set.insert(key.clone()) {
                 continue;
             }
-            if doc.expanded(&key) {
-                expanded.insert(key);
+            if open_keys.contains(&key) {
+                open_ordered.push(key);
             }
         }
-        (visible_set, expanded)
+        (visible_set, open_keys, open_ordered)
     };
-    let current_stamp = if expanded.is_empty() {
+    let current_stamp = if open_keys.is_empty() {
         None
     } else {
         Some(host.session_stamp(&server))
@@ -337,19 +331,19 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
                 .values()
                 .any(|entry| !visible_set.contains(&entry.dir))
             || store.entries.iter().any(|(key, load)| {
-                !expanded.contains(key) && matches!(load, RowLoad::Requested { .. })
+                !open_keys.contains(key) && matches!(load, RowLoad::Requested { .. })
             })
-            || store.dirty.iter().any(|key| expanded.contains(key))
-            || expanded.iter().any(|key| {
+            || store.dirty.iter().any(|key| open_keys.contains(key))
+            || open_keys.iter().any(|key| {
                 matches!(store.entries.get(key), None | Some(RowLoad::Unloaded))
             })
-            || expanded.iter().any(|key| {
+            || open_keys.iter().any(|key| {
                 matches!(
                     store.entries.get(key),
                     Some(RowLoad::Loaded { stamp, .. }) if Some(*stamp) != current_stamp
                 )
             })
-            || store.directory_trim_needed(&expanded)
+            || store.directory_trim_needed(&open_keys)
     };
 
     let mut changed = false;
@@ -385,24 +379,24 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
             store.reload = ReloadState::Idle;
             store.dirty.clear();
             store.row_index.clear();
-            for key in &expanded {
-                store.request_row(key, &expanded);
+            for key in &open_ordered {
+                store.request_row(key, &open_keys);
             }
             changed = true;
         }
-        let collapsed: Vec<String> = store
+        let non_open: Vec<String> = store
             .entries
             .iter()
             .filter(|(key, load)| {
-                !expanded.contains(*key) && matches!(load, RowLoad::Requested { .. })
+                !open_keys.contains(*key) && matches!(load, RowLoad::Requested { .. })
             })
             .map(|(key, _)| key.clone())
             .collect();
-        for key in collapsed {
+        for key in non_open {
             store.cancel_request(&key);
             changed = true;
         }
-        for key in &expanded {
+        for key in &open_ordered {
             let needs_request = match store.entries.get(key) {
                 None | Some(RowLoad::Unloaded) => true,
                 Some(RowLoad::Requested { .. }) => store.dirty.contains(key),
@@ -411,11 +405,11 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
                 }
             };
             if needs_request {
-                store.request_row(key, &expanded);
+                store.request_row(key, &open_keys);
                 changed = true;
             }
         }
-        if store.trim_directory_entries(&expanded) {
+        if store.trim_directory_entries(&open_keys) {
             changed = true;
         }
         store.shrink_caches_after_bulk_change();
@@ -433,7 +427,7 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
             .entries
             .iter()
             .filter(|(key, load)| {
-                expanded.contains(*key) && matches!(load, RowLoad::Requested { .. })
+                open_keys.contains(*key) && matches!(load, RowLoad::Requested { .. })
             })
             .map(|(key, _)| key.clone())
             .collect()
@@ -460,7 +454,7 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
         .into_iter()
         .filter(|row| !tombstone_ids.contains(&row.id))
         .collect();
-    let grouped = project::group_for_directories(&filtered, &expanded, &server, platform);
+    let grouped = project::group_for_directories(&filtered, &open_keys, &server, platform);
     let state = host.registry_mut();
     let Some(scope_state) = state.scopes.get_mut(&scope) else {
         return changed;
@@ -468,7 +462,7 @@ pub(crate) fn flush_loads(host: &mut dyn WorkspaceRegistryHost) -> bool {
     let mut store = scope_state.sessions.borrow_mut();
     let mut applied_keys: BTreeSet<String> = BTreeSet::new();
     for key in &requested_keys {
-        if !expanded.contains(key)
+        if !open_keys.contains(key)
             || !matches!(store.entries.get(key), Some(RowLoad::Requested { .. }))
         {
             continue;

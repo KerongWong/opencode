@@ -75,7 +75,9 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
         let total = visible.len();
         for (index, entry) in visible.iter().enumerate() {
             let key = directory_key(&entry.directory, platform);
-            let expanded = doc.expanded(&key);
+            let reg = s.registry();
+            let open = reg.row_open(&scope, &key);
+            let unavailable = reg.is_unavailable(&scope, &key);
             let has_active = tabs.iter().any(|tab| {
                 tab.active
                     && !tab.directory.is_empty()
@@ -99,7 +101,8 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
                 &key,
                 &entry.directory,
                 &entry.title,
-                expanded,
+                open,
+                unavailable,
                 has_active,
                 index,
                 total,
@@ -111,8 +114,8 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
                 header = header.offset(0.0, offset);
             }
             content = content.child(header);
-            if expanded {
-                let sessions = s.registry().sessions_for(&scope, &key);
+            if open {
+                let sessions = reg.rendered_sessions_for(&scope, &key);
                 let row_now = if sessions.is_empty() {
                     0
                 } else {
@@ -247,7 +250,7 @@ fn add_folder_row<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
 
 #[allow(clippy::too_many_arguments)]
 fn workspace_row<H: WorkspaceRegistryHost + 'static>(
-    _s: &H,
+    s: &H,
     p: &Pal,
     scope: &ServerScope,
     generation: u64,
@@ -255,7 +258,7 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
     key: &str,
     directory: &str,
     title: &str,
-    expanded: bool,
+    open: bool, unavailable: bool,
     active: bool,
     index: usize,
     total: usize,
@@ -290,13 +293,25 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
     let menu_directory = directory.to_owned();
     let menu_title = title_text.clone();
     let menu_anchor = menu_elem_key.clone();
-    let row_is_active = active || expanded;
+    let row_is_active = active || open;
     let title_for_label = title_text.clone();
-    row()
+    let row_unavailable = unavailable;
+    let quick_disabled = crate::availability::quick_new_disabled(s, scope, server, key);
+    let reason = if row_unavailable {
+        t!("rune.registry.unavailable")
+    } else {
+        t!("session.error.unreachable")
+    };
+    let header_label = if unavailable {
+        t!("rune.registry.sessionStatus", title = title_for_label.clone(), status = t!("rune.registry.unavailable"))
+    } else {
+        title_for_label.clone()
+    };
+    let header_base = row()
         .key(elem_key)
         .role("button")
-        .label(title_for_label.clone())
-        .expanded(expanded)
+        .label(header_label)
+        .expanded(open)
         .focusable(true)
         .press_on_return()
         .position_in_set(index + 1, total)
@@ -315,7 +330,10 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
             if take_drag_press(s, &press_key) {
                 return;
             }
-            let _ = set_expanded_for(s, &press_scope, press_generation, &press_key, !expanded);
+            if unavailable {
+                return;
+            }
+            let _ = set_expanded_for(s, &press_scope, press_generation, &press_key, !open);
             tx.instant();
         })
         .on_secondary_press(move |s: &mut H, press: PointerPress, tx: &mut Tx| {
@@ -347,7 +365,7 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
         .child(
             icon(&ic::CHEVRON_DOWN, 14.0)
                 .color(p.icon_faint)
-                .icon_rotation(if expanded { 0.0 } else { -std::f32::consts::FRAC_PI_2 })
+                .icon_rotation(if open { 0.0 } else { -std::f32::consts::FRAC_PI_2 })
                 .mirror_in_rtl(),
         )
         .child(icon(&ic::FOLDER, 16.0).color(p.icon_muted))
@@ -361,37 +379,70 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
                 .min_w(0.0)
                 .dir(rune::Direction::Auto)
                 .truncate_fade(),
-        )
-        .child(
-            el()
-                .key(format!("registry-new-draft-{key}"))
-                .role("button")
-                .label(t!("rune.registry.newDraftIn", title = title_for_label.clone()))
-                .help(t!("rune.registry.newDraftIn", title = title_for_label))
-                .focusable(true)
-                .press_on_return()
-                .size(22.0, 22.0)
-                .radius(4.0)
-                .center()
-                .focus_inset(p)
-                .hover(p.hover)
-                .press(p.pressed)
-                .on_press(move |s: &mut H, tx: &mut Tx| {
-                    if take_drag_press(s, &draft_key) {
-                        return;
-                    }
-                    tx.instant();
-                    open_draft_for(
-                        s,
-                        &draft_scope,
-                        draft_generation,
-                        &draft_server,
-                        &draft_directory,
-                        tx,
-                    );
-                })
-                .child(icon(&ic::EDIT, 14.0).color(p.icon_faint).group_color(p.icon)),
-        )
+        );
+    let header_mid = if unavailable {
+        header_base
+            .help(t!("rune.registry.unavailable.description"))
+            .append_control_description(t!("rune.registry.unavailable.description"))
+            .child(
+                icon(&ic::CIRCLE_EXCLAMATION, 14.0)
+                    .color(p.warning)
+                    .a11y_hidden()
+                    .shrink_by(0.0),
+            )
+            .child(
+                text(t!("rune.registry.unavailable"))
+                    .font(UI_SMALL)
+                    .color(p.warning)
+                    .shrink()
+                    .min_w(0.0)
+                    .truncate_fade()
+                    .dir(rune::Direction::Auto),
+            )
+    } else {
+        header_base
+    };
+    let quick_el = el()
+        .key(format!("registry-new-draft-{key}"))
+        .role("button")
+        .label(t!("rune.registry.newDraftIn", title = title_for_label.clone()))
+        .help(if quick_disabled {
+            reason.to_owned()
+        } else {
+            t!("rune.registry.newDraftIn", title = title_for_label.clone())
+        })
+        .focusable(true)
+        .press_on_return()
+        .size(22.0, 22.0)
+        .shrink_by(0.0)
+        .radius(4.0)
+        .center()
+        .focus_inset(p)
+        .hover(p.hover)
+        .press(p.pressed)
+        .on_press(move |s: &mut H, tx: &mut Tx| {
+            if take_drag_press(s, &draft_key) {
+                return;
+            }
+            tx.instant();
+            open_draft_for(
+                s,
+                &draft_scope,
+                draft_generation,
+                &draft_server,
+                &draft_directory,
+                tx,
+            );
+        })
+        .child(icon(&ic::EDIT, 14.0).color(p.icon_faint).group_color(p.icon));
+    let quick_el = if quick_disabled {
+        quick_el.disabled(true).opacity(0.6).append_control_description(reason)
+    } else {
+        quick_el
+    };
+    let quick_el = opencode_ui::widgets::not_allowed(quick_el, quick_disabled);
+    header_mid
+        .child(quick_el)
         .child(
             el()
                 .key(menu_elem_key)
@@ -401,6 +452,7 @@ fn workspace_row<H: WorkspaceRegistryHost + 'static>(
                 .focusable(true)
                 .press_on_return()
                 .size(22.0, 22.0)
+                .shrink_by(0.0)
                 .radius(4.0)
                 .center()
                 .focus_inset(p)
@@ -430,17 +482,18 @@ fn focus_order<H: WorkspaceRegistryHost>(s: &H) -> Vec<String> {
     let scope = s.active_scope();
     let platform = s.host_platform();
     let mut out = Vec::new();
-    let Some(doc) = s.registry().get(&scope) else {
+    let reg = s.registry();
+    let Some(doc) = reg.get(&scope) else {
         return out;
     };
     let visible = doc.visible();
     for entry in visible {
         let key = directory_key(&entry.directory, platform);
         out.push(format!("workspace:{key}"));
-        if !doc.expanded(&key) {
+        if !reg.row_open(&scope, &key) {
             continue;
         }
-        let sessions = s.registry().sessions_for(&scope, &key);
+        let sessions = reg.rendered_sessions_for(&scope, &key);
         for session in sessions.iter() {
             out.push(format!("session:{key}:{}", session.id));
         }

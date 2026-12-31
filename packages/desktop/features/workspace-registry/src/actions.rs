@@ -125,7 +125,9 @@ fn register_in(
     if !result.changed {
         return result;
     }
-    commit_candidate(host, scope, candidate);
+    if commit_candidate(host, scope, candidate) {
+        crate::availability::request_added_row(host, scope, directory);
+    }
     result
 }
 
@@ -161,6 +163,7 @@ fn set_expanded_in(
     key: &str,
     expanded: bool,
 ) -> bool {
+    if host.registry().is_unavailable(scope, key) { return false; }
     let changed = apply_change(host, scope, |doc, _| doc.set_expanded(key, expanded));
     if changed {
         crate::sessions::expanded_changed(host, scope, key, expanded);
@@ -279,6 +282,7 @@ pub(crate) fn add_folder_in(
     if changed {
         let key = directory_key(directory, host.host_platform());
         crate::sessions::expanded_changed(host, scope, &key, true);
+        crate::availability::request_added_row(host, scope, directory);
     }
     changed
 }
@@ -621,6 +625,10 @@ pub fn open_draft_for(
     tx: &mut Tx,
 ) {
     if !is_current(host, scope, generation) {
+        return;
+    }
+    let key = directory_key(directory, host.host_platform());
+    if crate::availability::quick_new_disabled(host, scope, server, &key) {
         return;
     }
     host.open_draft_in(server, directory, tx);

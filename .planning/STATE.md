@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Workspace Registry v2 收尾
-current_phase: 8
+current_phase: 08
 current_phase_name: REG-10 可用性探针、row_open 统一与关联延期子句
-status: planning
-stopped_at: "Paused by user: Phase 08 plans 01-04 written (01 validated, 02-04 pending mechanical check); 05-07 not yet written"
-last_updated: "2026-12-30T20:15:05.097Z"
+status: executing
+stopped_at: Completed 08-07-PLAN.md
+last_updated: "2026-12-31T08:00:53.029Z"
 last_activity: 2026-12-31
-last_activity_desc: Phase 07 complete, transitioned to Phase 8
-state_head: 0fc62d358648b25ae782c53d92b6c606017acd64
+last_activity_desc: Phase 08 execution started
+state_head: cf72f7af77832c575d4f1827f26dc918909bfe75
 progress:
   total_phases: 7
   completed_phases: 2
-  total_plans: 8
-  completed_plans: 8
+  total_plans: 17
+  completed_plans: 16
   percent: 29
 ---
 
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-31)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Phase 8 — REG-10 可用性探针、row_open 统一与关联延期子句
+**Current focus:** Phase 08 — REG-10 可用性探针、row_open 统一与关联延期子句
 
 ## Current Position
 
-Phase: 8 — REG-10 可用性探针、row_open 统一与关联延期子句
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-31 — Phase 07 complete, transitioned to Phase 8
+Phase: 08 (REG-10 可用性探针、row_open 统一与关联延期子句) — EXECUTING
+Plan: 9 of 9
+Status: Executing Phase 08
+Last activity: 2026-12-31 — Phase 08 execution started
 
 Progress: [███░░░░░░░] 29%
 
@@ -84,6 +84,13 @@ Progress: [███░░░░░░░] 29%
 | Phase 07 P02 | 8 min | 3 tasks | 6 files |
 | Phase 07 P03 | 7 min | 2 tasks | 2 files |
 | Phase 07 P04 | 23 min | 3 tasks | 2 files |
+| Phase 08 P01 | 20 min | 3 tasks | 4 files |
+| Phase 08 P02 | 30 min | 3 tasks | 5 files |
+| Phase 08 P03 | 50 min | 2 tasks | 0 files |
+| Phase 08 P04 | 45 min | 3 tasks | 3 files |
+| Phase 08 P05 | 35 min | 3 tasks | 7 files |
+| Phase 08 P06 | 28 min | 3 tasks | 2 files |
+| Phase 08 P07 | 30 min | 3 tasks | 0 files |
 
 ## Accumulated Context
 
@@ -125,6 +132,47 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Phase 07]: `DialogState` 7 exhaustive no-`_` helpers replace scattered variant matches in the 4 close/disabled consumers; `apply_change`/`register_in` clone candidate first (pre-fold `machine_saved`), early-return `false` on `!changed` with zero `registry_mut`/storage write, single commit when changed; `ScopeState.scroll: RefCell<ScrollState>` keeps `ScopeState` out of `PartialEq` doc equality.
 - [Phase 07]: Story variant `7` (`"Scroll restore & retry"`, `v11.rs` + `mod v11;` net +8 lines to 693 raw lines) keeps `VARIANTS[0..=6]`/existing `KEYS` byte-identical; non-`playground/playground-side` Story elements byte-identical for `0..=6` per `07-UI-SPEC.md:450` fallback (Rune sidebar chrome legitimately adds `playground-variant-7` and `playground-trigger-v`); code review `clean` (0 findings) and UI review 23/24 (0 blockers).
 - [Phase 07]: Real-host synthetic-attendance A/B/C (gated by C1) passed on binary SHA `3bf471bf…fe059` (`rh_closure_pass: true`; honest flags `late_growth_observed=false`, C2 `was_in_flight_at_injection=false`, D `tree.reduced_motion=false` recorded); `03` `IN-02`/`IN-03` and `04` `IN-04` closed `fixed` (`IN-01` kept `open`), `DBT-01` marked complete via `requirements.mark-complete`, verification `passed` (43/43 must-haves), zero git commits.
+- [Phase 08]: Derived Debug on private Flight (AvailabilityState derives Debug and contains BTreeMap<String, Flight>) instead of dropping AvailabilityState Debug
+- [Phase 08]: Replaced manual Default impl for ScopeAvailability with #[derive(Default)] and used !scopes.contains_key(scope) in seed_availability_for_fixture to satisfy feature clippy -D warnings (derivable_impls, unnecessary_get_then_check) without any #[allow]
+- [Phase 08]: Kept ScopeAvailability Wave 1 minimal (machine field + row_forces_closed only, derive Default), leaving ScopeCycle, poll, pending_probe_wake_cancel, rendered_sessions_for, PROBE_WAKE_KEY, clear_rows and sync_identity to Wave 2/4 with their callers
+- [Phase 08]: Story non-side smoke filters side chrome by actual playground-side path segment (paths are rune-frame/playground/playground-side...); both variants 0 and 4 non-side arrays match baseline byte-for-byte
+- [Phase 08]: Did not run requirements.mark-complete; requirements-completed: [] because AVL-* IDs close centrally in Plan 08-07 after final-binary Gate G re-run
+- [Phase 08]: ScopeCycle::ReadyL.l is the single round-L owner; no separate active_l field
+- [Phase 08]: stale_l pool slot is invalidated only on LocationNotFoundError 404 and cleared only on non-empty successful /api/debug/location decode; adapter never caches L across rounds
+- [Phase 08]: pending_wake_cancel flushed on real tx in all 3 after_stream arms plus armed_wake_due single-owner wake dedup min(in_flight deadlines, FetchingL deadline)
+- [Phase 08]: Immediate UI-thread probe_client None fallback via push_and_wake (Row Transport; FetchL empty LResolved); fallback_for_item Row uses Inconclusive(Other)
+- [Phase 08]: request_added_row and SingleRows deferred to 08-05 with actions.rs caller for zero dead_code and Wave 2 file scope; adapter on_reconnected stale comment deferred to 08-05
+- [Phase 08]: Pre-Ready cleanup slot bump routed through bump_registry_slot so poll keeps one literal pixel_changed-guarded registry_mut; probe.rs uses core::time::Duration for zero std::time tokens
+- [Phase 08]: Gate G passed on exact Wave 2 binary SHA 7283971d6dc5331e3e1c2bb0152fb2ed2a7efb804b23e974184f268d63248501 with gate_g_pass true, G1-G9 honesty equations all true and zero repository source edits (files_modified [])
+- [Phase 08]: Reconnect proof used proxy-sse-drop-warm-backend (primary warm-backend SSE drop; no backend-restart fallback; baseline_recomputed_after_server_restart false)
+- [Phase 08]: L warm-up method was desktop-official-startup (no manual GET /api/config warm-up required)
+- [Phase 08]: Per planner contract scope re-entry fresh-cycle evidence uses custom-mode-off-on-fresh-cycle (Custom mode off/on via Settings General mode cards) plus real stream reconnect, not a multi-server scope-switch UI click
+- [Phase 08]: Offline SQL seed Method A inserted pre-archived project row (time_archived 1700000000000) plus git project and worktree rows while stopped; two fixture sessions created via POST /api/session on already-seeded official-git location BEFORE Boot 1 baseline so session_v2 baseline non-empty while zero session mutations in measured windows
+- [Phase 08]: Gate G harness scripts, manifest, build-info and result.json retained under external-temp T/p8-gate for Plan 08-07 final-binary re-run; zero transport source fixes and zero git mutations
+- [Phase 08]: Pre-edit Gate G binary SHA precondition bound and recorded in T/p8-verify/w4-gate-g-precondition.json before any 8B source edit; --verify-record re-verifies the SUMMARY/result.json/build-info.json chain without comparing rebuilt binaries
+- [Phase 08]: open_ordered Vec in doc.visible() order alongside open_keys HashSet so reconnect reload, dirty refresh and lazy-load request loops iterate visible order deterministically while all request_row protected sets and membership tests use open_keys
+- [Phase 08]: entries, dir_lru, dirty and row_index retention kept on visible_set per M-04 so unavailable or collapsed rows keep cached snapshots in memory without fetching
+- [Phase 08]: expanded_changed derives effective_open from expanded and row_open so non-open rows cancel lingering Requested entries and the protected set equals State::open_keys
+- [Phase 08]: row_index is rebuilt only from open applied_keys (subset of requested_keys subset of open_keys) during reconnect reload while pre-existing row_index retention stays visible_set guarded
+- [Phase 08]: RoundTarget::SingleRows arm builds target rows only from pending_single.drain(..); empty target resets cycle to Idle(RoundTarget::AllVisible) and emits no BeginRound
+- [Phase 08]: poll SingleRows arm uses a one-line manual drain loop instead of drain(..).collect() to satisfy clippy drain_collect -D warnings while keeping drain semantics
+- [Phase 08]: availability.rs compacted by whitespace/line-join only to 519/520 lines after adding SingleRows, request_added_row and quick_new_disabled
+- [Phase 08]: view workspace_row splits the El chain into header base, conditional unavailable header mid and trailing quick-new/More children so warning icon and label render between title and quick-new
+- [Phase 08]: Audit reconciliations: rune.registry.* scoped unavailable key check; single-line sessionStatus macro call matches planned literal check
+- [Phase 08]: 10/10 row_open consumers now switched; requirements-completed [] and requirements.mark-complete intentionally deferred to 08-07
+- [Phase 08]: v11.rs variant 7 compaction was whitespace/line-join only preserving tokens/strings/El/evaluation order; non-side SHA equality proven for variants 0..7 and v7-v
+- [Phase 08]: Variant 8 seeds after install via v11::seed_fixture -> seed_availability_for_fixture(s, &scope, rows_vec) with explicit ScopeCycle::Fixture and Vec by value
+- [Phase 08]: seed_fixture calls feature prepare(s, 0.0) before seeding so first-frame poll_host_steps on_scope_leave does not clear seeded availability rows
+- [Phase 08]: Pure availability_step trace is stack-local with fixed now literals and deterministic machine; ProbeTag cloned via find_map with zero assertions/panics in Story
+- [Phase 08]: Main Story exactly 3 single-line insertions and 2 in-place edits -> 696 raw lines <=700 target <=720 hard, no new use/mod
+- [Phase 08]: Final v11.rs 400 raw lines (goal <=400, Phase 8 check <=430, hard <=520); variant 7 untouched after compaction
+- [Phase 08]: requirements-completed [] with requirements.mark-complete and centralized AVL close deferred to 08-07
+- [Phase 08]: Final Phase 8 binary SHA-256 24a357463301c461b488658f66038d3a6cad6d25b830b26e6f6b74b2522c6bfe bound across final-build-info, result-final, post8b-result and on-disk exe
+- [Phase 08]: Final-binary Gate G re-run on 24a35746... passed G1..G9 with p07_final_scope source scope proof and 08-03 result.json/build-info.json preserved byte-identical
+- [Phase 08]: Post-8B synthetic observations passed 27 observed checks with not_observed codes keyboard_menu_not_observed, rename_not_observed, drag_not_observed; no human-attended upgrade
+- [Phase 08]: p07_final_scope.cjs 508-file snapshot and p07_final_audit.cjs are authoritative final scope/audit proofs; only 14 allowed production files differ and 08-07 modified zero repository source files
+- [Phase 08]: Post8b Scenario C recreated k0 directory was removed again before Scenario D boot so Scenario D pre-stop k0/k3 Folder unavailable state held for AVL-06 inconclusive prior-preservation checks
+- [Phase 08]: All 14 AVL-01..AVL-14 requirements marked complete only via official requirements.ready-ids + requirements.mark-complete after all gates and final-binary evidence; human-attended Phase 12 ACC-02..05 rows remain pending (manual/human-attended)
 
 ### Pending Todos
 
@@ -162,8 +210,8 @@ Items acknowledged from v1.0 (UI-05, UI-06, REG-10, and independent orphan `expa
 
 ## Session Continuity
 
-Last session: 2026-12-30T20:15:04.772Z
-Stopped at: Paused by user: Phase 08 plans 01-04 written (01 validated, 02-04 pending mechanical check); 05-07 not yet written
+Last session: 2026-12-31T05:30:53.387Z
+Stopped at: Completed 08-07-PLAN.md
 Resume file: None
 
 ## Operator Next Steps

@@ -254,13 +254,14 @@ pub(crate) fn rendered_session_owner(
 ) -> Option<(String, String)> {
     let scope = host.active_scope();
     let platform = host.host_platform();
-    let doc = host.registry().get(&scope)?;
+    let reg = host.registry();
+    let doc = reg.get(&scope)?;
     for entry in doc.visible() {
         let key = directory_key(&entry.directory, platform);
-        if key.is_empty() || !doc.expanded(&key) {
+        if key.is_empty() || !reg.row_open(&scope, &key) {
             continue;
         }
-        let sessions = host.registry().sessions_for(&scope, &key);
+        let sessions = reg.rendered_sessions_for(&scope, &key);
         for session in sessions.iter() {
             if session_elem_matches(elem_key, &key, session) {
                 return Some((key, elem_key.to_owned()));

@@ -625,6 +625,8 @@
   "rune.registry.newDraftIn": "在 {{title}} 中新建对话",
   "rune.registry.workspaceActions": "{{title}} 的工作区操作",
   "rune.registry.noSessions": "还没有会话",
+  "rune.registry.unavailable": "目录不可用",
+  "rune.registry.unavailable.description": "该目录在服务器上不可用，仍可重命名、排序或移除工作区。",
   "rune.registry.sessionStatus": "{{title}}（{{status}}）",
   "rune.registry.status.failed": "失败",
   "rune.registry.status.approval": "等待审批",
