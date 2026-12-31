@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 phase: 08-reg-10-row-open
 source: [08-VERIFICATION.md]
 started: 2026-12-31T08:30:00Z
-updated: 2027-01-01T04:34:39.078Z
+updated: 2026-12-31T20:36:39.017Z
 ---
 
 ## Current Test
@@ -24,9 +24,8 @@ reason: "Deferred follow-up: Requires human-attended visual/UIA acceptance acros
 
 ### 3. Optional real-host scenarios not observed in 08-08/08-09 gap rounds (cross-scope late LResolved discard, scope-keyed stale_l clear, empty-pending SingleRows idle)
 expected: A stale LResolved from a previous scope is discarded with zero state effect and the active scope's own LResolved is accepted; a same-string l from another scope does not short-circuit row probes; added-then-removed row produces no AllVisible probe round
-result: blocked
-blocked_by: other
-reason: "Optional isolated real-host synthetic harness was not run; these scenarios remain code-audit-only (08-09 recorded not_drivable codes) and require the isolated proxy/inspect harness on the final binary"
+result: skipped
+reason: "Deferred follow-up: Optional isolated real-host synthetic harness was not run; these scenarios remain code-audit-only (08-09 recorded not_drivable codes) and require the isolated proxy/inspect harness on the final binary"
 
 ## Summary
 
@@ -34,14 +33,17 @@ total: 3
 passed: 1
 issues: 0
 pending: 0
-skipped: 1
-blocked: 1
+skipped: 2
+blocked: 0
 
 ## Deferred Follow-Ups
 
 ```yaml
 - test: 2
   idea: "Human-attended visual/UIA acceptance (themes/high-contrast, RTL/LTR, widths, reduced-motion, focus ring/order, UIA tree/accessible names, hover tooltip) deferred by user; low UI requirements. Covered by Phase 12 ACC-02..05 human-attended acceptance."
+  deferred_at: 2027-01-01
+- test: 3
+  idea: "Optional real-host synthetic scenarios (cross-scope late LResolved discard, scope-keyed stale_l clear, empty-pending SingleRows idle) require an isolated proxy/inspect harness on the final binary; code-audit-only evidence recorded in 08-09."
   deferred_at: 2027-01-01
 ```
 
