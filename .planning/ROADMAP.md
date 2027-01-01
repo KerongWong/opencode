@@ -25,7 +25,7 @@
 - [x] **Phase 6: 会话缓存、事件桥与焦点恢复技术债清理** - Extract session cache/focus modules and clear Phase 04 WR-01..06 / IN-01..03 debt, removing per-frame Registry slot churn. (completed 2026-12-31)
 - [x] **Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝** - Convert scroll restoration to an explicit state machine with DC-14 bounded retry, add the two-phase after_stream stage, exhaustive dialog helpers, and candidate-clone apply_change. (completed 2026-12-31)
 - [x] **Phase 8: REG-10 可用性探针、row_open 统一与关联延期子句** - Read-only R-LOC directory availability probe with the mandatory early project/worktree full-row SHA gate before UI shipping, single `open = expanded && !unavailable` predicate, unavailable-row UI/a11y/menu/drag/rename/remove, quick-new guard, and reconnect probe/reload split. (completed 2027-01-01)
-- [ ] **Phase 9: UI-05 会话水位线与 Show more** - CR-02 `index < 50` attention/selection lift, 5/+5/tail-show-all Show more contract, memory-only per-scope waterlines, and consistent slice/focus/nav consumers.
+- [x] **Phase 9: UI-05 会话水位线与 Show more** - CR-02 `index < 50` attention/selection lift, 5/+5/tail-show-all Show more contract, memory-only per-scope waterlines, and consistent slice/focus/nav consumers. (completed 2027-01-01)
 - [ ] **Phase 10: UI-06 添加后自动打开显式状态机与边缘 driver** - Pure idle/awaiting/opening/failed `transition_add_open` plus adapter driver with DC-24/25/26 triggers, silent bounded failure, rapid-add invalidation, disposal cleanup, and anti-draft-hijack guards.
 - [ ] **Phase 11: 独立孤立 expanded 维护 API 与 UI 入口** - Definition A pre-registrable-protected orphan cleanup through a dedicated `Phase::Ready` API and footer entry reachable at 0 rows, leaving ordinary `remove` Locked ADR semantics untouched, plus IN-01 helper/version cleanup.
 - [ ] **Phase 12: 有界评估、三类/多标签分层验收与单 owner 簿记对账** - BootedDirty / Web Phase 4 / HostPlatform evaluations, layered evidence-classed acceptance with explicit human-attendance boundary, and single-owner disposition/UAT/gate reconciliation.
@@ -125,18 +125,18 @@
   4. Waterline-hidden sessions are absent from `focus_order`, `nav_order`, `unread_uids`, and `reveal_uid` (unmounted keys return no-op/false); `Show more` is keyboard-focusable with a visible focus ring, localized accessible name/context description, participates in `focus_order` when rendered, keeps focus on non-terminal clicks, moves focus to the owning visible header on the terminal click, and uses an element key `registry-waterline-more:<dir_key>` without the `registry-row-` prefix (WAT-12, DC-18, DC-19, DC-03).
   5. Story `Workspaces/Registry` appends variant `9` `("Waterline", 9)` with a >=51 synthetic slice trace proving `index 49 -> 50`, `index 50 -> no lift`, selected vs non-selected status cases, fold baseline, monotonic/no-mutation, and document JSON with no waterline keys, plus a safe real-view preview; fixtures seed `Loaded` with the current `host.session_stamp`; existing variants `0..8` remain untouched; build/check/clippy/guardrails/web-Check/manual untracked check pass; real-host synthetic checks show Show-more/click/lift leave `value` and `updated_at` unchanged after settle while restart resets waterline and `expanded` persists; `index=50` is claimed only via Model/Story, never live; human visual/keyboard rows stay `pending (manual/human-attended)`.
 **Research flag**: Skip `--research-phase` — formulas, state lifecycle, consumer line numbers, and the Story seed-stamp trap are already explicit; `DC-19` UI-SPEC detail locks once in plan.
-**Plans**: 4 plans
+**Plans**: 4/4 plans complete
 **Wave 1**
-- [ ] 09-01-PLAN.md
+- [x] 09-01-PLAN.md
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 09-02-PLAN.md
+- [x] 09-02-PLAN.md
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 09-03-PLAN.md
+- [x] 09-03-PLAN.md
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 09-04-PLAN.md
+- [x] 09-04-PLAN.md
 **UI hint**: yes
 
 ### Phase 10: UI-06 添加后自动打开显式状态机与边缘 driver
@@ -152,7 +152,18 @@
   4. Rapid consecutive adds invalidate prior `awaiting` or `opening` attempts (new attempt/deadline; late old events ignored; only the last add can open); matching `opened` returns to `idle` stopping resources; `disposed` from any state returns to `idle`, cancels timeout wakes, and prevents later opens across teardown, mode leave, scope switch, reconnect invalidation, and picker-cancel token isolation; user intent changes (route/tab switch, draft edit/takeover) cancel via `disposed` without stealing focus or changing the user's draft directory, dialogs/menus defer focus-stealing within the remaining deadline, and auto-open selection respects waterline lift and never targets an unavailable row while keeping persisted `expanded=true` (AOP-06, AOP-09, AOP-11, AOP-12, DC-09).
   5. The selected driver (`DC-22` Driver-A one-shot `session.list` per directory recommended, or Driver-B with the newest-500 boundary documented) and `DC-23` open-outcome derivation (Option A real dispatch acceptance with deterministic pre-check, or bounded observation) are implemented with truthful `opened`/`open.failed`; Story appends variant `10` `("Add auto-open", 10)` with deterministic state trace and a fixture add summary labeled `persists()==false`/`StageHeld` caveat; build/clippy/web-Check/guardrails/manual untracked check pass; real-host synthetic observations (recent session, draft focus, rapid add only-last, silent timeout or documented diagnostic hook) are labeled separately and human-attended focus/timeout rows stay `pending (manual/human-attended)`.
 **Research flag**: Flag `--research-phase 10` (conditional, narrow) — only if the adapter driver bridge is unsure or Driver-A/Option B is chosen: confirm the user-draft-change baseline fact (`draft_has_content`/composer revision) visibility, Driver-A background per-directory fetch + `SessionInfo` shared status mapping with <10s timeout/`Send` thread handling, and (if Option B) `Route::Draft`/`active_session_id`/focus observation timing. If default `DC-22` Driver-A + `DC-23` Option A are fixed in the Wave 1 contract, mark skip.
-**Plans**: TBD
+**Plans**: 4 plans
+**Wave 1**
+- [ ] 10-01-PLAN.md
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 10-02-PLAN.md
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 10-03-PLAN.md
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 10-04-PLAN.md
 **UI hint**: yes
 
 ### Phase 11: 独立孤立 expanded 维护 API 与 UI 入口
@@ -217,7 +228,7 @@ Phases execute in numeric order: 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
 | 6. 会话缓存、事件桥与焦点恢复技术债清理 | v1.1 | 4/4 | Complete    | 2026-12-31 |
 | 7. 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝 | v1.1 | 4/4 | Complete    | 2026-12-31 |
 | 8. REG-10 可用性探针、row_open 统一与关联延期子句 | v1.1 | 9/9 | Complete    | 2027-01-01 |
-| 9. UI-05 会话水位线与 Show more | v1.1 | 0/TBD | Not started | - |
+| 9. UI-05 会话水位线与 Show more | v1.1 | 4/4 | Complete    | 2027-01-01 |
 | 10. UI-06 添加后自动打开显式状态机与边缘 driver | v1.1 | 0/TBD | Not started | - |
 | 11. 独立孤立 expanded 维护 API 与 UI 入口 | v1.1 | 0/TBD | Not started | - |
 | 12. 有界评估、三类/多标签分层验收与单 owner 簿记对账 | v1.1 | 0/TBD | Not started | - |

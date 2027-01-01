@@ -21,7 +21,7 @@
     {
       "number": "9",
       "name": "UI-05 会话水位线与 Show more",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "10",
@@ -41,8 +41,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 4 of 7 · 43% · executing"
+    "label": "Advance to the next step (plan phase 10)",
+    "reason": "Phase 5 of 7 — needs a plan"
   },
-  "updated_at": "2027-01-01T04:23:20.873Z"
+  "updated_at": "2027-01-01T12:54:34.732Z"
 }

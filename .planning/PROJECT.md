@@ -37,10 +37,10 @@ Workspace identity is the local directory: every explicitly registered directory
 - ✓ Retained-scope acceptance, HIST-01..05 regression-only verification over existing official copy/revert, and three-class evidence archive — v1.0
 - ✓ Phase 6 tech-debt cleanup: session cache/focus extraction (`session_cache.rs`/`focus.rs`), ordered bounded cache/tombstone eviction, WR-05 expanded reload seam, WR-06 sync-guard cleanup, WR-04 zero-bump logical focus restore, WR-02 `form.created`/child-activity bridge, IN-02 shared mute-mask projection, IN-03 exact focus-key equality; 04-WR-01 `skipped` (`261229-w80`), 04-WR-02..06 / IN-02 / IN-03 `fixed` — Phase 6
 - ✓ Phase 7 seam foundation: explicit pure `ScrollState` step machine with bounded `DC-14` Option A retry, two-phase `after_stream` scheduler, exhaustive `DialogState` helpers, and candidate-clone `apply_change` seam; `04-IN-04`/`03-IN-02`/`03-IN-03` closed `fixed` on real-host pass (`DBT-01`) — Phase 7
+- ✓ Phase 9 UI-05 session waterline: memory-only per-scope `waterlines` in `ScopeState`, 5/+5/tail-show-all `Show more` with `N = total - effective` (DC-13), CR-02 `index < 50` attention/selection auto-lift, fold/lifecycle reset, consistent slice/nav/focus consumers, Story variant 9; human visual/keyboard and real-host lift observations deferred to Phase 12 ACC-02..05 — Phase 9
 
 ### Active
 
-- [ ] UI-05 session waterline (5 / +5 / remaining `<= 5` show-all, CR-02 `index < 50` attention/selection lift, memory-only fold reset, no Show less, zero persistence) — v1.1
 - [ ] UI-06 add-after-auto-open explicit cancellable non-blocking state machine (10s silent failure, `attempt`/`disposed`, recent session or draft + input focus) — v1.1
 - [ ] REG-10 read-only directory availability probe on first load/reconnect (incl. remote file-list) and unavailable row state, restoring REG-10-linked deferred clauses — v1.1
 - [ ] Independent orphan `expanded` key maintenance API/UI entry separate from Locked ADR `remove` — v1.1
@@ -110,6 +110,7 @@ Workspace identity is the local directory: every explicitly registered directory
 | Phase 6 session/focus module split & zero-bump focus polling | Extract `session_cache.rs` and `focus.rs` (all touched files <=760 lines); focus restore reads `tx.clock()`/`tx.input_waiting()` and writes slot only when `next != before`; `poll` steps focus on real frame `tx` while `prepare(host, now)` runs focus-free host steps only (no effects dropped on throwaway `Tx`) | ✓ Phase 6 verified (passed) |
 | Phase 6 bounded eviction & event bridge contract | Tombstones evict oldest epoch; `row_index` rebuilt from rendered `grouped` rows preserving recency `seq` and assigning new `seq` by ascending activity; directory LRU trims only non-protected non-`Requested` candidates to 224 matching `directory_trim_needed`; `form.created` sid from `data.form.sessionID` ignoring `""`/`global`; only Activity maps child→root via `root_of`; shared `RegistryStatusCandidates::project` mute mask | ✓ Phase 6 verified (passed) |
 | Phase 7 `DC-14` Option A `ScrollState` machine & two-stage scheduler | Explicit enum + pure `scroll_step` (`scroll.rs`); `RESTORE_EPS = 0.5` only for landed/max while user `Direct`/`Momentum` persist uses exact `offset != state.saved`; `after_stream` (`DERIVE_TIMELINE` `.after_all(&["tick.stream", "jobs.poll"])`) runs `flush_loads` → `sync_spelling` → `scroll::drain` once per frame on real `tx`; `poll` keeps hydration/focus on real `tx`; `DialogState` 7 exhaustive non-`_` helpers; `apply_change`/`register_in` candidate-clone pre-fold `machine_saved` with `!changed` zero-write early return | ✓ Phase 7 verified (passed, `DBT-01` complete, real-host A/B/C pass) |
+| Phase 9 UI-05 waterline contract | Memory-only per-scope `waterlines` in `ScopeState` (never in `to_json`/`PartialEq`); `effective = min(total, max(5, stored, required))`; lift for `working`/`approval`/`input`/selected at `index < 50`; `Show more` +5/tail-show-all with `N = total - effective`, `DC-18` rendered-slice consumers, `DC-19` focus contract, zero Registry writes | ✓ Phase 9 verified (passed; 4 human-attendance rows deferred to Phase 12 ACC-02..05) |
 
 <decisions>
 ## Locked Decisions
@@ -149,4 +150,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-12-31 after Phase 7*
+*Last updated: 2027-01-01 after Phase 9*

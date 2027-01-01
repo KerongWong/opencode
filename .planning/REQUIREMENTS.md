@@ -23,18 +23,18 @@ Requirements for milestone v1.1. Every requirement maps to exactly one roadmap p
 
 ### Session Waterline (WAT) — maps to UI-05 / CR-02 / A11
 
-- [ ] **WAT-01**: When a user expands an available workspace row with more than 5 loaded root sessions, the first 5 sessions render (existing activity-desc, id-asc projection) and a localized bottom button shows the total hidden count `N` (`N = total - effective`) using plural-safe i18n (`en` `.one`/`.other`, `zh` `.other`); sessions beyond position 5 are not rendered.
-- [ ] **WAT-02**: Activating `Show more` while more than 5 sessions remain hidden reveals the next 5 sessions immediately (raising stored waterline by 5, or to `total` for the tail case in WAT-03), updates the remaining count, collapses nothing already visible, and writes zero Registry storage.
-- [ ] **WAT-03**: When 5 or fewer sessions remain hidden below the current waterline (and at least 1 remains hidden), one activation reveals all remaining sessions at once and removes/hides the `Show more` button completely; no hidden rows are stranded when the button disappears.
-- [ ] **WAT-04**: When an expanded available row has 5 or fewer loaded sessions in total, all render (or the row's non-interactive empty state at 0) and no `Show more` button ever renders.
-- [ ] **WAT-05**: No `Show less` control exists on workspace rows; the only way to collapse revealed session rows is folding the workspace row itself (persisted per REG-09).
-- [ ] **WAT-06**: A session in an expanded (`open`) row's whole loaded session slice — including sessions below the waterline and unmounted as widgets — whose resolved primary status is `working`, `approval`, or `input` and whose 0-based index is `< 50` lifts that row's waterline to at least `index + 1` without clicking; `index = 49` lifts to 50, `index = 50` does not lift (CR-02), and auto-lift never scrolls the viewport on its own.
-- [ ] **WAT-07**: The currently selected/open session of an expanded (`open`) row at 0-based `index < 50` lifts the waterline to at least `index + 1` even when its status is `idle`, `unread`, or `failed`, using the same selection predicate as the session row's active highlight.
-- [ ] **WAT-08**: A non-selected session whose status is `unread`, `failed`, or `idle` does not lift the waterline above its current level.
-- [ ] **WAT-09**: While a row stays open its waterline never decreases automatically when attention/selection clears or sessions refresh; steady-state frames with `required <= current` perform zero waterline state mutations and zero storage writes. Effective waterline is `min(total, max(5, stored, required))`; stored waterline changes only on click/fold reset/lifecycle reset.
-- [ ] **WAT-10**: Folding an expanded row resets its stored waterline in memory to `max(5, required_at_fold)` and it is not lifted while folded; reopening renders from that baseline plus current `required` without a bare-5 reset immediately pushed back (no multi-write bounce).
-- [ ] **WAT-11**: Waterline state is memory-only and per server scope: never serialized into `workspace-registry.v1` (no `waterline`/`watermark`/`revealed` key); refresh/reload/restart, leaving Custom sidebar mode and returning, and switching to another server scope and back reset rows to baseline `max(5, required)`; ordinary incremental session events (`session.created`/activity/etc.) never reset an already-raised waterline.
-- [ ] **WAT-12**: Waterline-hidden sessions are absent from rendered keyboard traversal (`focus_order`: Up/Down/Home/End), `nav_order`, `unread_uids`, and `reveal_uid` (`reveal_uid` returns no-op/false for unmounted keys); `Show more` is keyboard-focusable/activatable with a visible focus ring and localized accessible name, participates in `focus_order` when rendered, keeps focus on non-terminal clicks, and on the terminal click moves focus to the owning visible workspace header; its element key does not use the `registry-row-` prefix.
+- [x] **WAT-01**: When a user expands an available workspace row with more than 5 loaded root sessions, the first 5 sessions render (existing activity-desc, id-asc projection) and a localized bottom button shows the total hidden count `N` (`N = total - effective`) using plural-safe i18n (`en` `.one`/`.other`, `zh` `.other`); sessions beyond position 5 are not rendered.
+- [x] **WAT-02**: Activating `Show more` while more than 5 sessions remain hidden reveals the next 5 sessions immediately (raising stored waterline by 5, or to `total` for the tail case in WAT-03), updates the remaining count, collapses nothing already visible, and writes zero Registry storage.
+- [x] **WAT-03**: When 5 or fewer sessions remain hidden below the current waterline (and at least 1 remains hidden), one activation reveals all remaining sessions at once and removes/hides the `Show more` button completely; no hidden rows are stranded when the button disappears.
+- [x] **WAT-04**: When an expanded available row has 5 or fewer loaded sessions in total, all render (or the row's non-interactive empty state at 0) and no `Show more` button ever renders.
+- [x] **WAT-05**: No `Show less` control exists on workspace rows; the only way to collapse revealed session rows is folding the workspace row itself (persisted per REG-09).
+- [x] **WAT-06**: A session in an expanded (`open`) row's whole loaded session slice — including sessions below the waterline and unmounted as widgets — whose resolved primary status is `working`, `approval`, or `input` and whose 0-based index is `< 50` lifts that row's waterline to at least `index + 1` without clicking; `index = 49` lifts to 50, `index = 50` does not lift (CR-02), and auto-lift never scrolls the viewport on its own.
+- [x] **WAT-07**: The currently selected/open session of an expanded (`open`) row at 0-based `index < 50` lifts the waterline to at least `index + 1` even when its status is `idle`, `unread`, or `failed`, using the same selection predicate as the session row's active highlight.
+- [x] **WAT-08**: A non-selected session whose status is `unread`, `failed`, or `idle` does not lift the waterline above its current level.
+- [x] **WAT-09**: While a row stays open its waterline never decreases automatically when attention/selection clears or sessions refresh; steady-state frames with `required <= current` perform zero waterline state mutations and zero storage writes. Effective waterline is `min(total, max(5, stored, required))`; stored waterline changes only on click/fold reset/lifecycle reset.
+- [x] **WAT-10**: Folding an expanded row resets its stored waterline in memory to `max(5, required_at_fold)` and it is not lifted while folded; reopening renders from that baseline plus current `required` without a bare-5 reset immediately pushed back (no multi-write bounce).
+- [x] **WAT-11**: Waterline state is memory-only and per server scope: never serialized into `workspace-registry.v1` (no `waterline`/`watermark`/`revealed` key); refresh/reload/restart, leaving Custom sidebar mode and returning, and switching to another server scope and back reset rows to baseline `max(5, required)`; ordinary incremental session events (`session.created`/activity/etc.) never reset an already-raised waterline.
+- [x] **WAT-12**: Waterline-hidden sessions are absent from rendered keyboard traversal (`focus_order`: Up/Down/Home/End), `nav_order`, `unread_uids`, and `reveal_uid` (`reveal_uid` returns no-op/false for unmounted keys); `Show more` is keyboard-focusable/activatable with a visible focus ring and localized accessible name, participates in `focus_order` when rendered, keeps focus on non-terminal clicks, and on the terminal click moves focus to the owning visible workspace header; its element key does not use the `registry-row-` prefix.
 
 ### Add-After-Auto-Open (AOP) — maps to UI-06 / REQ-add-open-auto-flow / REQ-add-open-state-machine / A10
 
@@ -153,18 +153,18 @@ Which phases cover which requirements. Every v1.1 requirement maps to exactly on
 
 | Requirement | Phase | Status |
 |---|---|---|
-| WAT-01 | Phase 9 | Pending |
-| WAT-02 | Phase 9 | Pending |
-| WAT-03 | Phase 9 | Pending |
-| WAT-04 | Phase 9 | Pending |
-| WAT-05 | Phase 9 | Pending |
-| WAT-06 | Phase 9 | Pending |
-| WAT-07 | Phase 9 | Pending |
-| WAT-08 | Phase 9 | Pending |
-| WAT-09 | Phase 9 | Pending |
-| WAT-10 | Phase 9 | Pending |
-| WAT-11 | Phase 9 | Pending |
-| WAT-12 | Phase 9 | Pending |
+| WAT-01 | Phase 9 | Complete |
+| WAT-02 | Phase 9 | Complete |
+| WAT-03 | Phase 9 | Complete |
+| WAT-04 | Phase 9 | Complete |
+| WAT-05 | Phase 9 | Complete |
+| WAT-06 | Phase 9 | Complete |
+| WAT-07 | Phase 9 | Complete |
+| WAT-08 | Phase 9 | Complete |
+| WAT-09 | Phase 9 | Complete |
+| WAT-10 | Phase 9 | Complete |
+| WAT-11 | Phase 9 | Complete |
+| WAT-12 | Phase 9 | Complete |
 | AOP-01 | Phase 10 | Pending |
 | AOP-02 | Phase 10 | Pending |
 | AOP-03 | Phase 10 | Pending |

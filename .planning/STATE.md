@@ -2,46 +2,46 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Workspace Registry v2 收尾
-current_phase: 09
-current_phase_name: UI-05 会话水位线与 Show more
-status: executing
-stopped_at: Phase 9 context gathered
-last_updated: "2027-01-01T04:23:20.718Z"
+current_phase: 10
+current_phase_name: UI-06 添加后自动打开显式状态机与边缘 driver
+status: planning
+stopped_at: Phase 10 context gathered
+last_updated: "2027-01-01T13:51:19.924Z"
 last_activity: 2027-01-01
-last_activity_desc: Phase 09 execution started
-state_head: "0b1597ca003c99954645c2e501b9c36da4ba5c45"
+last_activity_desc: Phase 09 complete, transitioned to Phase 10
+state_head: 2b6f736c7a6368af103e4bd698ff9ec9626fa962
 progress:
   total_phases: 7
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 21
-  completed_plans: 17
-  percent: 43
+  completed_plans: 21
+  percent: 57
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-31)
+See: .planning/PROJECT.md (updated 2027-01-01)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Phase 09 — UI-05 会话水位线与 Show more
+**Current focus:** Phase 10 — UI-06 添加后自动打开显式状态机与边缘 driver
 
 ## Current Position
 
-Phase: 09 (UI-05 会话水位线与 Show more) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 09
-Last activity: 2027-01-01 — Phase 09 execution started
+Phase: 10 — UI-06 添加后自动打开显式状态机与边缘 driver
+Plan: Not started
+Status: Ready to plan
+Last activity: 2027-01-01 — Phase 09 complete, transitioned to Phase 10
 
-Progress: [████░░░░░░] 43%
+Progress: [██████░░░░] 57%
 
 ### v1.1 Phases (6-12)
 
 - [x] Phase 6: 会话缓存、事件桥与焦点恢复技术债清理
 - [x] Phase 7: 显式 ScrollState 机、两阶段 after_stream 与 DialogState/apply_change 接缝
-- [ ] Phase 8: REG-10 可用性探针、row_open 统一与关联延期子句
-- [ ] Phase 9: UI-05 会话水位线与 Show more
+- [x] Phase 8: REG-10 可用性探针、row_open 统一与关联延期子句
+- [x] Phase 9: UI-05 会话水位线与 Show more
 - [ ] Phase 10: UI-06 添加后自动打开显式状态机与边缘 driver
 - [ ] Phase 11: 独立孤立 expanded 维护 API 与 UI 入口
 - [ ] Phase 12: 有界评估、三类/多标签分层验收与单 owner 簿记对账
@@ -50,7 +50,7 @@ Progress: [████░░░░░░] 43%
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 23
+- Total plans completed: 27
 - Average duration: 15 min
 - Total execution time: 0.6 hours
 
@@ -66,6 +66,7 @@ Progress: [████░░░░░░] 43%
 | 06 | 4 | - | - |
 | 07 | 4 | - | - |
 | 08 | 9 | - | - |
+| 09 | 4 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: 03-01 (17 min)
@@ -174,6 +175,8 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 - [Phase 08]: p07_final_scope.cjs 508-file snapshot and p07_final_audit.cjs are authoritative final scope/audit proofs; only 14 allowed production files differ and 08-07 modified zero repository source files
 - [Phase 08]: Post8b Scenario C recreated k0 directory was removed again before Scenario D boot so Scenario D pre-stop k0/k3 Folder unavailable state held for AVL-06 inconclusive prior-preservation checks
 - [Phase 08]: All 14 AVL-01..AVL-14 requirements marked complete only via official requirements.ready-ids + requirements.mark-complete after all gates and final-binary evidence; human-attended Phase 12 ACC-02..05 rows remain pending (manual/human-attended)
+- [Phase 09]: UI-05 waterline in memory-only per-scope `ScopeState.waterlines` (never serialized): `effective = min(total, max(5, stored, required))`, lift for `working`/`approval`/`input`/selected at `index < 50`, Show more +5/tail-show-all with `N = total - effective` and `DC-18`/`DC-19` focus/nav contract; zero Registry storage writes on click/lift
+- [Phase 09]: Verification canonicalized to passed after all 4 human-attendance rows were recorded skipped/deferred in 09-UAT.md and promoted to ROADMAP backlog 999.3–999.6 (Phase 12 ACC-02..05 ownership); lift_real_host_not_observed remains honestly flagged
 
 ### Pending Todos
 
@@ -182,7 +185,7 @@ Decisions are logged in PROJECT.md Key Decisions table and `<decisions>` block. 
 ### Blockers/Concerns
 
 - Non-blocking cross-phase fingerprint note (not a blocker): Phase 6 is officially `Complete` in ROADMAP (`4/4`), but `init.manager` reports its old `06-VERIFICATION.md` as `stale` (`phase_complete: false`) solely because Phase 7 legitimately edited 4 files in `06`'s `covered_files` (`lib.rs`, `state.rs`, adapter `registry.rs`, main Story). Phase 6 regression invariants were independently re-verified on the final tree in `07-VERIFICATION.md` (`passed`, 43/43). Later phase verifiers re-verify prior-phase non-regression invariants cumulatively; do NOT re-run Phase 6.
-- None blocking Phase 8–12 progression. Scheduled scope items (owned by specific phases, not blockers): `04-WR-05` `open`/`row_open` reload switch in Phase 8; `BootedDirty`/Web Phase 4/`HostPlatform` bounded evaluations and `03-IN-01`/`04-UAT.md`/`ACC-06` single-owner reconciliation in Phase 12; `04-IN-01` non-attempt helper/`version` cleanup in Phases 11 (code) and 12 (disposition).
+- None blocking Phase 10–12 progression. Scheduled scope items (owned by specific phases, not blockers): `BootedDirty`/Web Phase 4/`HostPlatform` bounded evaluations and `03-IN-01`/`04-UAT.md`/`ACC-06` single-owner reconciliation in Phase 12; `04-IN-01` non-attempt helper/`version` cleanup in Phases 11 (code) and 12 (disposition); Phase 09 human-attendance rows deferred to Phase 12 ACC-02..05 (ROADMAP backlog 999.3–999.6).
 - Open non-blocking review leftovers: `03-REVIEW-DISPOSITION.md` has only `IN-01` open (`open:1, fixed:6`, `IN-02`/`IN-03` closed `fixed` in Phase 7); `04-REVIEW-DISPOSITION.md` has only `IN-01` open (`open:1, fixed:8, skipped:1`, `IN-04` closed `fixed` in Phase 7); `06-REVIEW-DISPOSITION.md` retains only necessity-only `open` rows outside `critical_warning` scope.
 - Human-attended real-host items (visual/theme/RTL/high-contrast/reduced-motion/narrow/dialog/Toast/Inbox/rapid-stress and live HIST-01..05 flows) cannot be closed by Story, code audit, or synthetic-attendance observations alone and stay `pending (manual/human-attended)` for Phase 12 acceptance (non-blocking for code phases).
 
@@ -211,9 +214,9 @@ Items acknowledged from v1.0 (UI-05, UI-06, REG-10, and independent orphan `expa
 
 ## Session Continuity
 
-Last session: 2026-12-31T21:47:36.829Z
-Stopped at: Phase 9 context gathered
-Resume file: .planning/phases/09-ui-05-show-more/09-CONTEXT.md
+Last session: 2027-01-01T13:51:17.490Z
+Stopped at: Phase 10 context gathered
+Resume file: D:/01-project/02-opensource/opencode/.planning/phases/10-ui-06-driver/10-CONTEXT.md
 
 ## Operator Next Steps
 
