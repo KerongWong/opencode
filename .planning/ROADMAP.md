@@ -240,6 +240,38 @@ Phases execute in numeric order: 6 -> 7 -> 8 -> 9 -> 10 -> 11 -> 12
 **Follow-ups:**
 - [ ] Test 3: Optional real-host synthetic scenarios (cross-scope late LResolved discard, scope-keyed stale_l clear, empty-pending SingleRows idle) require an isolated proxy/inspect harness on the final binary; code-audit-only evidence recorded in 08-09 (deferred 2027-01-01)
 
+### Phase 999.3: Follow-up — Phase 09 deferred UAT follow-up: Test 1 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 09 verification
+**Source phase:** 09
+**Deferred at:** 2027-01-01 during /gsd-verify-work 09 session completion
+**Follow-ups:**
+- [ ] Test 1: Human visual/keyboard Show more acceptance (focus ring, keyboard traversal, themes/RTL/reduced-motion, accessible description, non-terminal focus retention/scroll, focus text highlight); code fixes for 09-UI-REVIEW warnings applied but human visual/keyboard acceptance remains pending. Covered by Phase 12 ACC-02..05 human-attended acceptance. (deferred 2027-01-01)
+
+### Phase 999.4: Follow-up — Phase 09 deferred UAT follow-up: Test 2 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 09 verification
+**Source phase:** 09
+**Deferred at:** 2027-01-01 during /gsd-verify-work 09 session completion
+**Follow-ups:**
+- [ ] Test 2: Real-host auto-lift zero-write observation requires live runtime attention/selection below the waterline; 09-04 recorded lift_real_host_not_observed. Owned by Phase 12 ACC-05. (deferred 2027-01-01)
+
+### Phase 999.5: Follow-up — Phase 09 deferred UAT follow-up: Test 3 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 09 verification
+**Source phase:** 09
+**Deferred at:** 2027-01-01 during /gsd-verify-work 09 session completion
+**Follow-ups:**
+- [ ] Test 3: Fold/reopen waterline runtime reset observation requires human/real-host interaction; only pure fold_reset Story math and code audit exist. Covered by Phase 12 ACC-02..05 / ACC-05. (deferred 2027-01-01)
+
+### Phase 999.6: Follow-up — Phase 09 deferred UAT follow-up: Test 4 (BACKLOG)
+
+**Goal:** Resolve the UAT checkpoint deferred during Phase 09 verification
+**Source phase:** 09
+**Deferred at:** 2027-01-01 during /gsd-verify-work 09 session completion
+**Follow-ups:**
+- [ ] Test 4: Non-click Show more unmount focus recovery (WR-02) and remove/re-add waterline reset (WR-01) are unexercised interaction paths; covered by Phase 12 ACC-02..05. (deferred 2027-01-01)
+
 ## Archived Details
 
 - Milestone roadmap: `.planning/milestones/v1.0-ROADMAP.md`
