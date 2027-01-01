@@ -325,7 +325,6 @@ pub(crate) fn show_more_row<H: WorkspaceRegistryHost + 'static>(
         .key(crate::view::more_elem_key(dir_key))
         .role("button")
         .label(label.clone())
-        .append_control_description(label.clone())
         .focusable(true)
         .press_on_return()
         .w_full()
@@ -337,6 +336,7 @@ pub(crate) fn show_more_row<H: WorkspaceRegistryHost + 'static>(
         .center_y()
         .radius(6.0)
         .focus_inset(p)
+        .hover_group_focus()
         .hover(p.hover)
         .press(p.pressed)
         .on_press(move |s: &mut H, tx: &mut Tx| {
@@ -351,6 +351,11 @@ pub(crate) fn show_more_row<H: WorkspaceRegistryHost + 'static>(
             tx.instant();
             if !still_rendered {
                 tx.focus(crate::view::workspace_header_key(&handoff_key), tx.focus_visible());
+            } else {
+                tx.scroll_into_view_in(
+                    crate::view::scroll_key(&press_scope),
+                    crate::view::more_elem_key(&handoff_key),
+                );
             }
         })
         .on_key(move |s: &mut H, ev: &KeyEvent, tx: &mut Tx| {
