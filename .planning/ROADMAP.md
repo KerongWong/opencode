@@ -125,7 +125,18 @@
   4. Waterline-hidden sessions are absent from `focus_order`, `nav_order`, `unread_uids`, and `reveal_uid` (unmounted keys return no-op/false); `Show more` is keyboard-focusable with a visible focus ring, localized accessible name/context description, participates in `focus_order` when rendered, keeps focus on non-terminal clicks, moves focus to the owning visible header on the terminal click, and uses an element key `registry-waterline-more:<dir_key>` without the `registry-row-` prefix (WAT-12, DC-18, DC-19, DC-03).
   5. Story `Workspaces/Registry` appends variant `9` `("Waterline", 9)` with a >=51 synthetic slice trace proving `index 49 -> 50`, `index 50 -> no lift`, selected vs non-selected status cases, fold baseline, monotonic/no-mutation, and document JSON with no waterline keys, plus a safe real-view preview; fixtures seed `Loaded` with the current `host.session_stamp`; existing variants `0..8` remain untouched; build/check/clippy/guardrails/web-Check/manual untracked check pass; real-host synthetic checks show Show-more/click/lift leave `value` and `updated_at` unchanged after settle while restart resets waterline and `expanded` persists; `index=50` is claimed only via Model/Story, never live; human visual/keyboard rows stay `pending (manual/human-attended)`.
 **Research flag**: Skip `--research-phase` — formulas, state lifecycle, consumer line numbers, and the Story seed-stamp trap are already explicit; `DC-19` UI-SPEC detail locks once in plan.
-**Plans**: TBD
+**Plans**: 4 plans
+**Wave 1**
+- [ ] 09-01-PLAN.md
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 09-02-PLAN.md
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 09-03-PLAN.md
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 09-04-PLAN.md
 **UI hint**: yes
 
 ### Phase 10: UI-06 添加后自动打开显式状态机与边缘 driver

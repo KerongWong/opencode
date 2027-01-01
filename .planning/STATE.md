@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Workspace Registry v2 收尾
-current_phase: 9
+current_phase: 09
 current_phase_name: UI-05 会话水位线与 Show more
-status: planning
-stopped_at: Phase 08 complete, ready to plan Phase 9
-last_updated: "2026-12-31T20:36:55.861Z"
+status: executing
+stopped_at: Phase 9 context gathered
+last_updated: "2027-01-01T04:23:20.718Z"
 last_activity: 2027-01-01
-last_activity_desc: Phase 08 complete, transitioned to Phase 9
-state_head: f92bdbb69db254a8d7530dc04ba4d4ddccf25a45
+last_activity_desc: Phase 09 execution started
+state_head: "0b1597ca003c99954645c2e501b9c36da4ba5c45"
 progress:
   total_phases: 7
   completed_phases: 3
-  total_plans: 17
+  total_plans: 21
   completed_plans: 17
   percent: 43
 ---
@@ -25,14 +25,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-31)
 
 **Core value:** Workspace identity is the local directory: every explicitly registered directory is a first-class sidebar row whose local display state lives only in its own per-server-scope Registry document, while official projects, sessions, model input, and storage stay untouched.
-**Current focus:** Phase 08 — REG-10 可用性探针、row_open 统一与关联延期子句
+**Current focus:** Phase 09 — UI-05 会话水位线与 Show more
 
 ## Current Position
 
-Phase: 9 — UI-05 会话水位线与 Show more
-Plan: Not started
-Status: Ready to plan
-Last activity: 2027-01-01 — Phase 08 complete, transitioned to Phase 9
+Phase: 09 (UI-05 会话水位线与 Show more) — EXECUTING
+Plan: 1 of 4
+Status: Executing Phase 09
+Last activity: 2027-01-01 — Phase 09 execution started
 
 Progress: [████░░░░░░] 43%
 
@@ -211,9 +211,9 @@ Items acknowledged from v1.0 (UI-05, UI-06, REG-10, and independent orphan `expa
 
 ## Session Continuity
 
-Last session: 2026-12-31T05:30:53.387Z
-Stopped at: Phase 08 complete, ready to plan Phase 9
-Resume file: None
+Last session: 2026-12-31T21:47:36.829Z
+Stopped at: Phase 9 context gathered
+Resume file: .planning/phases/09-ui-05-show-more/09-CONTEXT.md
 
 ## Operator Next Steps
 
