@@ -6,8 +6,8 @@ use std::cell::{Cell, RefCell};
 
 use opencode_feature_workspace_registry::{
     AvailabilityEffect, AvailabilityEvent, AvailabilityState, HostPlatform, KnownAvailability, ProbeAnswer,
-    ProbeFailKind, ProbeTag, RowAvailability, ScrollEffect, ScrollEvent, ScrollPhase, ScrollState, WorkspaceRegistry,
-    availability_step, directory_key, scroll_step, seed_availability_for_fixture,
+    ProbeFailKind, ProbeTag, RegistrySession, RegistryStatus, RegistryStatusCandidates, RowAvailability, ScrollEffect, ScrollEvent, ScrollPhase, ScrollState, WaterlineState, WorkspaceRegistry,
+    apply_lift, availability_step, directory_key, effective, fold_reset, needs_lift, next_waterline, remaining_hidden, required_row, required_waterline, scroll_step, seed_availability_for_fixture, seed_sessions_for_fixture, show_more,
 };
 use opencode_kit::servers::ServerScope;
 use rune::{El, ScrollSource, col, row, text};
@@ -25,11 +25,14 @@ thread_local! {
     static AVL_DEMO_STEP: Cell<usize> = const { Cell::new(0) };
     /// Last variant-8 `'p'` observation note computed from real in-memory state.
     static AVL_LAST_NOTE: RefCell<String> = const { RefCell::new(String::new()) };
+    /// Variant-9 waterline demo scenario index `0..6` cycled by `'w'`.
+    static WL_DEMO_STEP: Cell<usize> = const { Cell::new(0) };
 }
 
 const PREVIEW_OFFSETS: [f64; 6] = [40.0, 120.0, 40.0, 0.0, 40.0, 0.0];
 
 pub(super) fn fixture_value(s: &App) -> serde_json::Value {
+    if *s.fixture_run.variant == 9 { return fixture9_value(s); }
     if *s.fixture_run.variant == 8 { return fixture8_value(s); }
     let entries = (0..30)
         .map(|i| {
@@ -47,6 +50,7 @@ pub(super) fn reset(_s: &App) {
     PREVIEW_STAGE.set(0);
     LAST_PREVIEW_CHANGED.set(None);
     reset8();
+    reset9();
 }
 
 pub(super) fn advance(s: &mut App) {
@@ -58,6 +62,7 @@ pub(super) fn advance(s: &mut App) {
 }
 
 pub(super) fn panel(s: &App, p: &Pal) -> El {
+    if *s.fixture_run.variant == 9 { return panel9(s, p); }
     if *s.fixture_run.variant == 8 { return panel8(s, p); }
     let b = [b1(), b2(), b3(), b4(), b5(), b6()];
     let labels = ["restore 420 on late growth", "99999 cap byte-identical", "Direct user scroll cancel + persist once", "unchanged offset zero persist", "input cancel", "mode-off/scope-switch wake cancel"];
@@ -397,4 +402,103 @@ fn panel8(s: &App, p: &Pal) -> El {
     let note = AVL_LAST_NOTE.with(|n| { let b = n.borrow(); if b.is_empty() { "none (press p to step header guard and availability)".to_owned() } else { b.clone() } });
     let preview = col().key("registry-availability-live-preview").w_full().gap(8.0).role("group").label("Live in-memory availability fixture preview, persists() == false").child(text("Live in-memory availability fixture preview (persists() == false)").wrap().w_full().color(p.text)).child(text(format!("r0(exp={} open={} unavail={} json_exp={}) r1(exp={} open={}) r2(exp={} open={} unavail={}) r3(exp={} open={} unavail={})", expanded[0], open[0], unavail[0], json_exp0, expanded[1], open[1], expanded[2], open[2], unavail[2], expanded[3], open[3], unavail[3])).wrap().w_full().color(p.muted)).child(text(format!("Last p step: {note}")).wrap().w_full().color(p.muted)).child(col().key("registry-availability-preview-box").w_full().h(240.0).child(crate::registry::view(s, p))).child(text("Observation text only. In-memory fixture (persists() == false), model-only (probe transport disabled in fixture); not real-host persistence or human-attendance evidence. Story scripts use keys p, r, e only; never click quick-new on available rows (open_draft_in leaves Story) or session rows.").wrap().w_full().color(p.faint));
     col().key("registry-availability-v11").w_full().gap(8.0).child(trace).child(preview)
+}
+fn reset9() { WL_DEMO_STEP.set(0); }
+const WL_LABELS: [&str; 6] = [
+    "index 49 lifts to 50, index 50 does not (51-row slice)", "status and selection lift matrix", "fold baseline merges auto high-water",
+    "Show more +5, tail reveal-all, boundaries 5/6/10/11", "monotonic hold and steady zero mutation", "document JSON has no waterline keys",
+];
+fn wl_dirs(platform: HostPlatform) -> [String; 2] { ["wl-many", "wl-small"].map(|leaf| match platform { HostPlatform::Win32 => format!("D:\\work\\{leaf}"), HostPlatform::Darwin | HostPlatform::Linux => format!("/work/{leaf}") }) }
+fn wl_keys(s: &App) -> [String; 2] { let platform = s.host_platform(); wl_dirs(platform).map(|d| directory_key(&d, platform)) }
+fn fixture9_value(s: &App) -> serde_json::Value {
+    let platform = s.host_platform(); let [d0, d1] = wl_dirs(platform); let k0 = directory_key(&d0, platform);
+    json!({ "version": "workspace-registry.v1", "entries": [
+        { "directory": d0, "title": "Waterline many", "order": 0, "createdAt": 10 },
+        { "directory": d1, "title": "Waterline small", "order": 1, "createdAt": 20 },
+    ], "scrollTop": 0, "expanded": { (k0): true } })
+}
+pub(super) fn seed_fixture9(s: &mut App) {
+    if *s.fixture_run.variant != 9 { return; }
+    let scope = s.active_server_scope(); let dirs = wl_dirs(s.host_platform()); let key = directory_key(&dirs[0], s.host_platform()); let server = crate::servers::runtime::active(s).clone();
+    let _ = opencode_feature_workspace_registry::prepare(s, 0.0);
+    let _ = crate::session_menu::hydrate(s);
+    let _ = crate::session_viewed::poll(s, &mut rune::Tx::default());
+    let rows: Vec<RegistrySession> = (0..12).map(|i| RegistrySession {
+        id: format!("ses_p9_wl_{i:02}"), uid: format!("fixture:ses_p9_wl_{i:02}"), server: server.clone(), parent_id: None, archived: false,
+        directory: dirs[0].clone(), title: format!("Waterline row {i:02}"), activity: 1000 - i as i64 * 10,
+        status: if i == 0 { RegistryStatusCandidates::new(false, false, false, true, false) } else { RegistryStatusCandidates::new(false, false, false, false, false) },
+    }).collect();
+    let _ = seed_sessions_for_fixture(s, &scope, vec![(key, rows)]); WL_DEMO_STEP.set(0);
+}
+pub(super) fn advance_waterline(s: &mut App) {
+    if *s.fixture_run.variant != 9 { return; }
+    WL_DEMO_STEP.set((WL_DEMO_STEP.get() + 1) % 6);
+}
+fn wl1() -> (String, Vec<String>) {
+    let mut r49 = vec![(RegistryStatus::Idle, false); 51]; r49[49] = (RegistryStatus::Working, false);
+    let mut r50 = vec![(RegistryStatus::Idle, false); 51]; r50[50] = (RegistryStatus::Working, false);
+    let (req49, lift49, req50, lift50) = (required_waterline(&r49), required_row(49, RegistryStatus::Working, false), required_waterline(&r50), required_row(50, RegistryStatus::Working, false));
+    let sel49 = required_row(49, RegistryStatus::Idle, true); let sel50 = required_row(50, RegistryStatus::Idle, true);
+    let summary = format!("index49_required={} index49_lifts={} index50_required={} index50_lifts={} selected49_lifts={} selected50_lifts={}", req49, lift49, req50, lift50, sel49, sel50);
+    (summary, vec![format!("rows=51 working_at=49 required_waterline={req49} row49_lifts={lift49}"), format!("rows=51 working_at=50 required_waterline={req50} row50_lifts={lift50} selected49={sel49} selected50={sel50}")])
+}
+fn wl2() -> (String, Vec<String>) {
+    let m = [required_row(0, RegistryStatus::Working, false), required_row(0, RegistryStatus::Approval, false), required_row(0, RegistryStatus::Input, false), required_row(0, RegistryStatus::Unread, false), required_row(0, RegistryStatus::Failed, false), required_row(0, RegistryStatus::Idle, false), required_row(0, RegistryStatus::Idle, true), required_row(0, RegistryStatus::Failed, true), required_row(0, RegistryStatus::Unread, true)];
+    let summary = format!("working={} approval={} input={} unread={} failed={} idle={} idle_sel={} failed_sel={} unread_sel={}", m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
+    (summary, vec![format!("index=0 matrix={:?}", m)])
+}
+fn wl3() -> (String, Vec<String>) {
+    let base = WaterlineState { stored: 8, auto_high: 12, required: 12 }; let folded = fold_reset(&base, 6); let mut copy = folded;
+    let below = apply_lift(&mut copy, 9); let above = apply_lift(&mut copy, 13); let e_above = effective(20, copy.stored, copy.auto_high, copy.required);
+    let low = fold_reset(&WaterlineState { stored: 5, auto_high: 0, required: 0 }, 7).stored;
+    let summary = format!("fold_merged={} auto_cleared={} reopen_effective={} relift_below_baseline={} relift_above={} e_after_above={} low_baseline={}", folded.stored, folded.auto_high == 0 && folded.required == 0, effective(20, folded.stored, folded.auto_high, folded.required), below, above, e_above, low);
+    (summary, vec![format!("fold_reset(stored=8,auto_high=12,required=12,required_at_fold=6) -> stored={} auto_high={} required={}", folded.stored, folded.auto_high, folded.required), format!("relift 9 -> {below}; relift 13 -> {above}; effective_after={e_above}; low_baseline={low}")])
+}
+fn wl4() -> (String, Vec<String>) {
+    let mut st = WaterlineState::default(); let e0 = effective(12, st.stored, st.auto_high, st.required); let r0 = remaining_hidden(12, e0); let predicted = next_waterline(st.stored, e0, st.auto_high, 12);
+    let c1 = show_more(&mut st, 12); let s1 = st.stored; let e1 = effective(12, st.stored, st.auto_high, st.required); let r1 = remaining_hidden(12, e1);
+    let c2 = show_more(&mut st, 12); let s2 = st.stored; let e2 = effective(12, st.stored, st.auto_high, st.required); let r2 = remaining_hidden(12, e2);
+    let c3 = show_more(&mut st, 12); let s3 = st.stored;
+    let b5 = WaterlineState::default(); let e5 = effective(5, b5.stored, b5.auto_high, b5.required); let r5 = remaining_hidden(5, e5); let button5 = e5 < 5;
+    let mut b6 = WaterlineState::default(); let e6 = effective(6, b6.stored, b6.auto_high, b6.required); let c6 = show_more(&mut b6, 6); let st6 = b6.stored;
+    let mut b10 = WaterlineState::default(); let _ = show_more(&mut b10, 10); let st10 = b10.stored;
+    let mut b11 = WaterlineState::default(); let c11 = show_more(&mut b11, 11); let st11a = b11.stored; let c11b = show_more(&mut b11, 11); let st11b = b11.stored;
+    let summary = format!("total12_e0={} r0={} c1={} s1={} e1={} r1={} c2={} s2={} e2={} r2={} c3={} s3={} | total5_e={} r={} button={} | total6_e={} c={} s={} | total10_s={} | total11_c1={} s1={} c2={} s2={}", e0, r0, c1, s1, e1, r1, c2, s2, e2, r2, c3, s3, e5, r5, button5, e6, c6, st6, st10, c11, st11a, c11b, st11b);
+    (summary, vec![format!("next_waterline(0,{e0},0,12)={predicted}; show_more x3 on total=12: stored={s1}->{s2}->{s3}"), format!("boundaries: total5 e={e5} r={r5}; total6 stored={st6}; total10 stored={st10}; total11 stored={st11a}->{st11b}")])
+}
+fn wl5() -> (String, Vec<String>) {
+    let mut st = WaterlineState::default(); let floor_lift = apply_lift(&mut st, 5);
+    let before_floor = st; let steady_floor = !needs_lift(&st, 5) && !apply_lift(&mut st, 5) && st == before_floor;
+    let lift6 = apply_lift(&mut st, 6); let e6 = effective(20, st.stored, st.auto_high, st.required);
+    let before_fall = st; let steady_fall = !apply_lift(&mut st, 4) && st == before_fall; let e_hold = effective(20, st.stored, st.auto_high, st.required);
+    let click = show_more(&mut st, 12); let s_after = st.stored; let a_after = st.auto_high; let e_after = effective(12, st.stored, st.auto_high, st.required);
+    let before_steady = st; let steady_after_click = !apply_lift(&mut st, 6) && st == before_steady;
+    let lift_at_total = apply_lift(&mut st, 12); let e_at_total = effective(12, st.stored, st.auto_high, st.required);
+    let summary = format!("floor_lift={} steady_floor={} lift6={} e6={} steady_fall={} e_hold={} click={} s_after_click={} a_after_click={} e_after_click={} steady_after_click={} lift_at_total={} e_at_total={}", floor_lift, steady_floor, lift6, e6, steady_fall, e_hold, click, s_after, a_after, e_after, steady_after_click, lift_at_total, e_at_total);
+    (summary, vec![format!("floor=5 lift={floor_lift} steady={steady_floor}; lift6={lift6} e6={e6}"), format!("fall steady={steady_fall} e_hold={e_hold}; click={click} stored={s_after} auto={a_after} e={e_after}"), format!("steady_after_click={steady_after_click} lift_at_total={lift_at_total} e_at_total={e_at_total}")])
+}
+fn wl6() -> (String, Vec<String>) {
+    let value = WorkspaceRegistry::default().to_json();
+    let mut keys = value.as_object().map(|m| m.keys().cloned().collect::<Vec<String>>()).unwrap_or_default();
+    keys.sort();
+    let keys_text = keys.join(",");
+    let waterline_keys = keys.iter().any(|k| matches!(k.as_str(), "waterline" | "watermark" | "revealed"));
+    let text = serde_json::to_string(&value).map_or_else(|_| String::new(), |text| text);
+    let text_has_waterline = text.contains("waterline") || text.contains("watermark") || text.contains("revealed");
+    let summary = format!("keys={} waterline_keys={} text_has_waterline={}", keys_text, waterline_keys, text_has_waterline);
+    (summary, vec![format!("WorkspaceRegistry::default().to_json() keys={keys_text}; waterline_keys={waterline_keys}; text_has_waterline={text_has_waterline}")])
+}
+fn panel9(s: &App, p: &Pal) -> El {
+    let b = [wl1(), wl2(), wl3(), wl4(), wl5(), wl6()];
+    let mut trace = col().key("registry-waterline-trace").w_full().gap(8.0).role("group").label("Waterline trace, model/Story fixture, persists() == false").child(text("Waterline trace (model/Story evidence only)").wrap().w_full().color(p.text));
+    for (label, (summary, _)) in WL_LABELS.iter().zip(b.iter()) { trace = trace.child(row().w_full().gap(8.0).center_y().child(text(format!("{label} -> {summary}")).wrap().w_full().color(p.muted))); }
+    let idx = WL_DEMO_STEP.get() % 6;
+    let detail = b[idx].1.join("\n");
+    let trace = trace.child(text(format!("Waterline detail [{idx}]\n{detail}")).wrap().w_full().color(p.faint));
+    let scope = s.active_server_scope(); let reg = s.kernel.slots.get(&crate::registry::WORKSPACE_REGISTRY); let doc = reg.get(&scope); let keys = wl_keys(s); let wl_key = keys[0].clone();
+    let state = reg.waterline_for(&scope, &wl_key); let expanded = doc.is_some_and(|d| d.expanded(&wl_key));
+    let shown = effective(12, state.stored, state.auto_high, state.required); let remaining = remaining_hidden(12, shown);
+    let json_waterline = doc.map(|d| d.to_json()).is_some_and(|v| v.as_object().is_some_and(|m| m.keys().any(|k| matches!(k.as_str(), "waterline" | "watermark" | "revealed"))));
+    let preview = col().key("registry-waterline-live-preview").w_full().gap(8.0).role("group").label("Live in-memory waterline fixture preview, persists() == false").child(text("Live in-memory waterline fixture preview (persists() == false)").wrap().w_full().color(p.text)).child(text(format!("wl-many(expanded={} total=12 shown={} remaining={} stored={} auto_high={} required={} json_waterline={})", expanded, shown, remaining, state.stored, state.auto_high, state.required, json_waterline)).wrap().w_full().color(p.muted)).child(col().key("registry-waterline-preview-box").w_full().h(430.0).child(crate::registry::view(s, p))).child(text("Observation text only. In-memory fixture (persists() == false), model-only; clicking Show more in the preview runs the real in-memory waterline edge and stays inside the Story; never click quick-new or session rows (they open official drafts/routes).").wrap().w_full().color(p.faint));
+    col().key("registry-waterline-v11").w_full().gap(8.0).child(trace).child(preview)
 }

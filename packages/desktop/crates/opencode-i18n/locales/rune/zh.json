@@ -628,6 +628,7 @@
   "rune.registry.unavailable": "目录不可用",
   "rune.registry.unavailable.description": "该目录在服务器上不可用，仍可重命名、排序或移除工作区。",
   "rune.registry.sessionStatus": "{{title}}（{{status}}）",
+  "rune.registry.showMore.other": "显示更多 {{count}} 条",
   "rune.registry.status.failed": "失败",
   "rune.registry.status.approval": "等待审批",
   "rune.registry.status.input": "需要输入",

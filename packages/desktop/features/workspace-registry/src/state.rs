@@ -11,6 +11,7 @@ use crate::model::WorkspaceRegistry;
 use crate::path::directory_key;
 use crate::scroll::{ScrollInput, ScrollState};
 use crate::sessions::SessionStore;
+use crate::waterline::WaterlineState;
 
 pub(crate) use crate::focus::SessionFocusRestore;
 
@@ -47,6 +48,7 @@ pub(crate) struct ScopeState {
     pub(crate) scroll: RefCell<ScrollState>,
     pub(crate) sessions: RefCell<SessionStore>,
     pub(crate) availability: RefCell<ScopeAvailability>,
+    pub(crate) waterlines: RefCell<BTreeMap<String, WaterlineState>>,
     pub(crate) spelling_checked: Cell<bool>,
     pub(crate) spelling_stamp: Cell<Option<u64>>,
     pub(crate) focus_restore: SessionFocusRestore,
@@ -61,6 +63,7 @@ impl ScopeState {
             scroll: RefCell::new(ScrollState::new(saved)),
             sessions: RefCell::new(SessionStore::default()),
             availability: RefCell::new(ScopeAvailability::default()),
+            waterlines: RefCell::new(BTreeMap::new()),
             spelling_checked: Cell::new(false),
             spelling_stamp: Cell::new(None),
             focus_restore: SessionFocusRestore::Idle,
@@ -420,6 +423,14 @@ impl State {
 
 /// State helpers used by view/projection/poll without host session queries.
 impl State {
+    /// Memory-only waterline state for one normalized row key; default when never lifted/clicked.
+    pub fn waterline_for(&self, scope: &ServerScope, dir_key: &str) -> WaterlineState {
+        self.scopes
+            .get(scope)
+            .and_then(|ss| ss.waterlines.borrow().get(dir_key).copied())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn sessions_for(&self, scope: &ServerScope, dir_key: &str) -> Rc<[RegistrySession]> {
         let Some(scope_state) = self.scopes.get(scope) else {
             return Rc::from(Vec::new());
@@ -427,13 +438,20 @@ impl State {
         scope_state.sessions.borrow().rows_for(dir_key)
     }
 
-    /// Full cached session slice for an open workspace row (`row_open`), empty when collapsed or
-    /// forced closed. Phase 9 replaces only this helper for waterline slices.
+    /// Waterline-visible session slice for an open workspace row (`row_open`): the first
+    /// `effective` sessions of the full cached slice, empty when collapsed or forced closed.
     pub(crate) fn rendered_sessions_for(&self, scope: &ServerScope, dir_key: &str) -> Rc<[RegistrySession]> {
-        if self.row_open(scope, dir_key) {
-            self.sessions_for(scope, dir_key)
+        if !self.row_open(scope, dir_key) {
+            return Rc::from(Vec::new());
+        }
+        let all = self.sessions_for(scope, dir_key);
+        let total = all.len();
+        let state = self.waterline_for(scope, dir_key);
+        let shown = crate::waterline::effective(total, state.stored, state.auto_high, state.required);
+        if shown >= total {
+            all
         } else {
-            Rc::from(Vec::new())
+            Rc::from(&all[..shown])
         }
     }
 

@@ -903,6 +903,8 @@
   "rune.registry.unavailable": "Folder unavailable",
   "rune.registry.unavailable.description": "Folder is unavailable on its server. You can still rename, reorder, or remove this workspace.",
   "rune.registry.sessionStatus": "{{title}} ({{status}})",
+  "rune.registry.showMore.one": "Show 1 more",
+  "rune.registry.showMore.other": "Show {{count}} more",
   "rune.registry.status.failed": "failed",
   "rune.registry.status.approval": "awaiting approval",
   "rune.registry.status.input": "needs input",

@@ -167,6 +167,9 @@ fn set_expanded_in(
     let changed = apply_change(host, scope, |doc, _| doc.set_expanded(key, expanded));
     if changed {
         crate::sessions::expanded_changed(host, scope, key, expanded);
+        if !expanded {
+            let _ = crate::waterline::fold(host, scope, key);
+        }
     }
     changed
 }

@@ -17,6 +17,17 @@ use crate::view::{UI_SMALL, on_row_key, session_elem_key, take_drag_press};
 pub(crate) const SESSION_ROW_H: f32 = 28.0;
 const SESSION_ROW_GAP: f32 = 3.0;
 
+/// Shared selection predicate for session row highlight and the waterline lift pass.
+pub(crate) fn is_session_selected(
+    session: &RegistrySession,
+    tabs: &[OpenTabInfo],
+    active_session_id: Option<&str>,
+) -> bool {
+    tabs.iter().any(|tab| {
+        tab.active && tab.kind == OpenTabKind::Session && tab.tab_id == session.uid
+    }) || active_session_id == Some(session.id.as_str())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn session_rows<H: WorkspaceRegistryHost + 'static>(
     s: &H,
@@ -50,13 +61,10 @@ pub(crate) fn session_rows<H: WorkspaceRegistryHost + 'static>(
     for session in sessions {
         let row_key = format!("session:{dir_key}:{}", session.id);
         let elem_key = session_elem_key(dir_key, &session.id);
-        let uid = session.uid.clone();
         let focus_scope = row_scope.clone();
         let focus_dir = dir_key.to_owned();
         let focus_elem = elem_key.clone();
-        let selected = tabs.iter().any(|tab| {
-            tab.active && tab.kind == OpenTabKind::Session && tab.tab_id == uid
-        }) || s.active_session_id() == Some(session.id.as_str());
+        let selected = is_session_selected(session, tabs, s.active_session_id());
         let open_server = server.clone();
         let open_id = session.id.clone();
         let focus_key = row_key.clone();

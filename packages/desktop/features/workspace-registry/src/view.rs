@@ -48,6 +48,17 @@ pub(crate) fn session_elem_key(directory_key: &str, session_id: &str) -> String 
     format!("registry-row-session:{directory_key}:{session_id}")
 }
 
+pub(crate) fn more_elem_key(dir_key: &str) -> String { format!("registry-waterline-more:{dir_key}") }
+
+pub(crate) fn more_logical_key(dir_key: &str) -> String { format!("waterline:{dir_key}") }
+
+fn focus_elem_key(row_key: &str) -> String {
+    match row_key.strip_prefix("waterline:") {
+        Some(dir_key) => more_elem_key(dir_key),
+        None => row_elem_key(row_key),
+    }
+}
+
 pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
     let scope = s.active_scope();
     let server = s.active_server();
@@ -116,6 +127,8 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
             content = content.child(header);
             if open {
                 let sessions = reg.rendered_sessions_for(&scope, &key);
+                let total = reg.sessions_for(&scope, &key).len();
+                let shown = sessions.len();
                 let row_now = if sessions.is_empty() {
                     0
                 } else {
@@ -137,6 +150,9 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
                     &tabs,
                     row_now,
                 ));
+                if shown < total {
+                    content = content.child(crate::waterline::show_more_row::<H>(p, &scope, generation, &key, total - shown));
+                }
             }
         }
         content = content.child(add_folder_row::<H>(s, p));
@@ -497,6 +513,9 @@ fn focus_order<H: WorkspaceRegistryHost>(s: &H) -> Vec<String> {
         for session in sessions.iter() {
             out.push(format!("session:{key}:{}", session.id));
         }
+        if sessions.len() < reg.sessions_for(&scope, &key).len() {
+            out.push(more_logical_key(&key));
+        }
     }
     out
 }
@@ -520,7 +539,7 @@ pub(crate) fn on_row_key<H: WorkspaceRegistryHost>(s: &mut H, ev: &KeyEvent, tx:
         return false;
     };
     let key = &order[index];
-    let elem = row_elem_key(key);
+    let elem = focus_elem_key(key);
     tx.scroll_into_view_in(scroll_key(&s.active_scope()), elem.clone());
     tx.focus(elem, true);
     true

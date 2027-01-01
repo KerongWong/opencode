@@ -266,6 +266,7 @@ pub fn session_reconnected(host: &mut dyn WorkspaceRegistryHost) -> bool {
     scope_state.generation = scope_state.generation.wrapping_add(1).max(1);
     scope_state.spelling_checked.set(false);
     scope_state.spelling_stamp.set(None);
+    scope_state.waterlines.borrow_mut().clear();
     let mut store = scope_state.sessions.borrow_mut();
     store.clear();
     store.server = Some(server);

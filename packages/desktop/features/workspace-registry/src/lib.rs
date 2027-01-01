@@ -22,6 +22,7 @@ pub mod view;
 mod actions;
 mod availability;
 mod scroll;
+mod waterline;
 pub(crate) mod focus;
 pub(crate) mod session_cache;
 pub use actions::*;
@@ -31,6 +32,9 @@ pub use availability::{
     RowAvailability, availability_step, seed_availability_for_fixture,
 };
 pub use scroll::{ScrollEffect, ScrollEvent, ScrollInput, ScrollPhase, ScrollState, scroll_step};
+pub use waterline::{BASE_ROWS, LIFT_LIMIT, MORE_STEP, WaterlineState, apply_lift, effective,
+    fold_baseline, fold_reset, needs_lift, next_waterline, remaining_hidden, required_row,
+    required_waterline, seed_sessions_for_fixture, show_more};
 
 pub use host::{
     ContextMenuPick, OpenTabInfo, OpenTabKind, RegistrySession, RegistryStatus,
@@ -142,6 +146,7 @@ fn hydrate_scope(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope) -> b
                     let observed_arg = if rendered && prev_obs > 0.0 { prev_obs } else { 0.0 };
                     scope_state.phase = Phase::Ready(doc);
                     scope_state.sessions.borrow_mut().clear();
+                    scope_state.waterlines.borrow_mut().clear();
                     let fx = {
                         let mut m = scope_state.scroll.borrow_mut();
                         scroll_step(&mut m, ScrollEvent::Reset { target: target_arg, observed: observed_arg })
@@ -300,6 +305,11 @@ fn clear_disabled_state(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bo
             store.clear();
             changed = true;
         }
+        let mut waterlines = scope_state.waterlines.borrow_mut();
+        if !waterlines.is_empty() {
+            waterlines.clear();
+            changed = true;
+        }
     }
     if scroll_cancel {
         state.pending_scroll_wake_cancel.set(true);
@@ -332,7 +342,8 @@ pub fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool
 }
 
 /// Post-stream pass at `DERIVE_TIMELINE` (once per frame on real `tx`): drains availability first,
-/// then session loads, adopts server spelling and drains scroll machine effects.
+/// then session loads, adopts server spelling, lifts waterline row state and drains scroll machine
+/// effects.
 pub fn after_stream(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) -> bool {
     if !host.registry_enabled() {
         if host.registry().pending_scroll_wake_cancel.replace(false) {
@@ -355,6 +366,7 @@ pub fn after_stream(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx)
     changed |= crate::sessions::flush_loads(host);
     let server = host.active_server();
     changed |= sync_spelling(host, &scope, &server);
+    changed |= crate::waterline::lift(host);
     changed |= scroll::drain(host, now, tx);
     changed
 }
@@ -401,6 +413,7 @@ fn poll_host_steps(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) -> bool {
                 if !store.is_empty() {
                     store.clear();
                 }
+                scope_state.waterlines.borrow_mut().clear();
             }
         }
         if !matches!(host.registry().drag, DragState::Idle) {
