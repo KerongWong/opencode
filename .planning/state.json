@@ -26,23 +26,23 @@
     {
       "number": "10",
       "name": "UI-06 添加后自动打开显式状态机与边缘 driver",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "11",
       "name": "独立孤立 expanded 维护 API 与 UI 入口",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "12",
       "name": "有界评估、三类/多标签分层验收与单 owner 簿记对账",
-      "status": "pending"
+      "status": "complete"
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 10)",
-    "reason": "Phase 5 of 7 — needs a plan"
+    "command": "/gsd-new-milestone",
+    "label": "Start a new milestone",
+    "reason": "All phases complete — start a new milestone"
   },
-  "updated_at": "2027-01-01T12:54:34.732Z"
+  "updated_at": "2027-01-01T23:15:22.772Z"
 }

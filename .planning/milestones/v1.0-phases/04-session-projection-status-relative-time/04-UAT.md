@@ -1,13 +1,13 @@
 ---
-status: diagnosed
+status: partial
 phase: 04-session-projection-status-relative-time
 source: [04-VERIFICATION.md]
 started: 2026-12-28T06:15:00.000Z
-updated: 2026-12-28T14:32:42.000Z
+updated: 2027-01-02T00:00:00.000Z
 audit_acknowledged:
-  milestone: v1.0
-  at: 2026-12-29
-  gap_snapshot: "diagnosed::scenarios=0"
+  milestone: v1.1
+  at: 2027-01-02
+  gap_snapshot: "partial::scenarios=0"
 ---
 
 ## Current Test
@@ -58,8 +58,11 @@ blocked: 1
 
 - gap_id: G-04-4
   truth: "Session rows are role=button focusable with a 2pt focus ring and open via official open_session without creating duplicate sessions; no-session rows have no role/focus/press; focus order walks open tabs -> workspace headers -> rendered session rows with scroll-into-view; disappearing focused rows move focus to owning visible workspace header/next header/empty Add without stealing from dialogs/menus; status slot is a11y_hidden (including working ring) and row label/description expose status/title/age."
-  status: failed
+  status: resolved
+  resolved_by: 04-02-PLAN.md
+  resolved_at: 2027-01-02
   reason: "Real native host (agent-driven, verified on genuinely uncovered OS-foreground window as well as original session): deleting the focused session row via API does not restore focus to owning visible workspace header / next header / empty Add. Unopened focused row: focus moves to sibling session row within ~0.17-0.45s and stays there 4s+ (session focused via keyboard ArrowDown from workspace header). Open active session row on uncovered foreground window: row unmounts ~0.31s, official tab switch lands on adjacent open session tab and focus settles on composer prompt for 4s+. Other keyboard/pointer/a11y sub-checks pass."
+  closure_evidence: "04-VERIFICATION.md (G-04-4 gaps_closed at lines 33-34,49) + 04-02-SUMMARY.md Cases A-F (lines 140-153, real-host focus restoration pass with explicit synthetic-attendance caveat: agent-driven, not human-attended; human UIA rows remain pending (manual/human-attended))"
   severity: minor
   test: 4
   root_cause: "restore_focus (row_view.rs:137-195) is stateless and runs at tick stage INGEST_HYDRATE via workspace_registry.poll (lib.rs:421, apps/desktop/src/workspace/registry.rs:547-551), which executes BEFORE session.deleted is drained from SSE at INGEST_STREAM via tick.stream -> incoming::poll (tick.rs:66-67 stage order, kernel.rs:522, tick.rs:559, react.rs:346, sessions.rs:309-317). On the removal frame restore_focus still sees sessions_for present==true and bails at row_view.rs:177-179 without calling tx.focus. Commit sync_requested_focus (anomalyco/rune rune-runtime input/focus/sync.rs:298-316) then has asked==None and unmounted focus cannot be kept, so resolve_focus_rescue -> focus_fallback (sync.rs:316,658-660, focus/set/fallback.rs:83-85) moves focus to the next focusable sibling session row; on later frames restore_focus reads the current tx.focused() (the sibling session row, not the original one), computes present==true for the sibling, and bails at row_view.rs:177-179 indefinitely. In Case B (deleted row is active open tab), official tab switch via select_tab (shell/tabs/actions.rs:506-535) -> focus_opened_entry -> focus_session_entry (session/timeline/question.rs:160-167,152-153) focuses prompt via tx.focus (single focus_to slot last-write-wins at rune-el el/tx/focus.rs:55 + latch.rs:233) or model composer.focused=true (tabs/actions.rs:498-500) whose newly_requested_win outranks asked at sync.rs:289-300, and once tx.focused() is prompt restore_focus bails on prefix check at row_view.rs:141-143."
@@ -109,3 +112,13 @@ blocked: 1
   - Explicitly still pending / blocked (NOT assumed passed): Web served localStorage Windows-path registration and reload gate (known wasm32 `HostPlatform::current()->Linux` caveat rejects Windows `D:\...` paths in `registrable`, carried from `03-REAL-HOST-GATE.md` §6 — Web caveat not resolved and Web gate not re-run in this session); Web non-local scope switching and Web Phase 4 session row/status/time/events in browser WebGPU host (not exercised); `BootedDirty` early-edit-before-Ready deterministic UI timing (not deterministically injectable via UI automation; code-audit only). Recorded as Test 6 `result: blocked` (`blocked_by: other`) rather than Gaps because these are carried prerequisite/platform gate limits, not new Phase 4 native code defects.
 - Test 4 `G-04-4` uncovered-window confirmation (agent-driven, zero input after HTTP delete): Case A — unopened session row focused via keyboard `ArrowDown` from Beta header (draft tab active, focus confirmed `registry-row-session:...:ses_unc_foc_unopened`), deleted via API -> within 170ms focus moved to sibling session row `registry-row-session:...:ses_v5_swring_clean` and stayed at 4s (`uncovered-focus-case1-form-report.json`). Case B — session row opened via tap and focused via `focus_key(ring=True)` on genuinely uncovered OS-foreground window (`fg_matches: true`, `overlappers_above: []`), deleted via API -> row unmounted by ~312ms, open tab switched to adjacent open tab `Vis Approval` (`t4-uncovered-focus-after-delete.png`), and focus settled on composer `prompt` from 312ms through 4s+. Neither case lands on expected `owning visible workspace header / next header / empty Add`.
 - Gap-closure diagnosis status: only `G-04-4` remains as an unresolved code gap (Test 4 `issue`, minor). `G-04-3` was disproven as a window-occlusion artifact and removed from Gaps after root-cause trace + uncovered real-host re-verification. G-04-4 root cause documented in `.planning/debug/session-row-focus-fallback-target.md` (stateless `restore_focus` at `INGEST_HYDRATE` racing `INGEST_STREAM` deletion + Rune `focus_fallback` sibling handoff + official tab-switch `prompt` focus priority). All artifacts uncommitted; no business source modified during UAT/diagnosis.
+
+## Reconciliation (2027-01-02)
+
+Dated single-owner reconciliation record: Reconciliation 2027-01-02 (ACC-06, `12-RECONCILIATION.md`). History above is preserved verbatim; this section records current status and supersedes the stale pointer below.
+
+- Frontmatter `status` is reconciled to `partial` (valid UAT status, never all-pass); historical `reported`, Tests 1-6 result/reason text, and original `G-04-4` `reason` remain verbatim.
+- `G-04-4` is `resolved` via `04-02-PLAN.md` (`gap_ids: [G-04-4]`) and `04-02-SUMMARY.md` Cases A-F (real-host focus restoration), with the explicit synthetic-attendance caveat: agent-driven real-host observation, not human-attended; human UIA/focus/visual rows remain `[pending (manual/human-attended)]`.
+- Closure is corroborated by `04-VERIFICATION.md` (`G-04-4` in `gaps_closed`).
+- Test 6 / Web / `BootedDirty` rows are aligned to the actual Phase 12 evaluation outcomes: EVL-02 Web Phase 4 is `blocked`/`pending` (no fresh wasm/Web bundle: `pwsh` missing, `wasm-bindgen 0.2.129` missing, `target/web` absent; browser rows blocked/pending, never browser pass); EVL-03 `HostPlatform` Web Windows-path and cross-OS gates are `boundary-protected`/`blocked`/`partial` (never functional pass); `BootedDirty` timing remains pending/diagnostic-build-boundary with concurrent `Early -> Ready` overwrite boundary unresolved. None of these are marked pass; Test 6 remains `blocked`/deferred and overall gate remains `partial`/`human_needed`.
+- This dated section explicitly supersedes the stale historical pointer "only `G-04-4` remains as an unresolved code gap" while retaining the historical line above unchanged. `04-VERIFICATION.md` `covered_files`/`covered_digest` were not edited.

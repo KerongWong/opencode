@@ -1,5 +1,7 @@
 ---
 status: diagnosed
+resolution_status: disproven_artifact
+resolution_note: "2027-01-02 — G-04-3 confirmed as a covered-window/occlusion verification artifact by the follow-up real-host re-verification (lines 169-184); 04-UAT.md Test 3 pass removed from Gaps; see 12-RECONCILIATION.md."
 trigger: "Investigate issue: session-list-event-flush-stalls-while-idle (UAT Gap G-04-3, Phase 04 Test 3) — diagnosis only (goal: find_root_cause_only)"
 created: 2026-12-28T00:00:00Z
 updated: 2026-12-28T09:35:49Z
@@ -14,7 +16,7 @@ audit_acknowledged:
 hypothesis: Confirmed — G-04-3 is a view-commit / rt.tree staleness stall on a window held in Rune's covered state (`Cover::Windows`, `life.covered() == true`, `life.uncovered() == false`), NOT an SSE-delivery or `SessionStore` flush stall. Quiet SSE `inbox_waker` updates take `Host::drain`'s quiet path and `new_events_in_turn`'s covered timer branch into `covered_wake()`, which DOES run `tick::poll` (so `SessionStore` `entries`/`dirty`/`tombstones` and `s.sessions` are updated during idle) but defers `view` rebuilds for ordinary covered updates and never arms `CoveredDraw` (which is only armed by `covered_frame()`). `rt.tree` (what `tree` RPC reads) stays stale indefinitely until `input`/`wait` RPC's `awaitFrame` offscreen fallback (`fallback_at = now` when `inspect_is_occluded()`) runs `clock_advance` -> `frame_step` and rebuilds `view` from the already-flushed `entries`.
 test: Static end-to-end trace of (a) Rune cover state machine and `Look` re-check gating, (b) `inbox_waker` -> `drain` -> `new_events_in_turn` -> `covered_wake` vs `covered_frame`/`CoveredDraw`, (c) `covered_wake` -> `poll_alone` -> `tick::poll` -> `SessionStore` mutation, and (d) `Method::Tree` pure read vs `Method::Input`/`Method::Wait` offscreen fallback `clock_advance`, cross-checked against all existing UAT JSON artifacts.
 expecting: Explains simultaneously why `session.deleted` (which removes from `entries` synchronously in `session_event`) also stays in `tree` for 4 s+, why `archive` never appears in `tree` over 20 s of 50 ms `tree` RPC polling yet renders after a 0.5 s non-`tree` gap (`unarchive_back_ms` ~136-171 ms), why `input` RPC flushes in one ~59 ms `tree` read, and why rename/move/reconnect/`t4` focus fallback/Test 2 status paths intermittently update `rt.tree` without OS pointer input.
-next_action: Diagnosis-only session complete — return `## ROOT CAUSE FOUND` with YAML-ready UAT Fields. No source edits made.
+next_action: Follow-up real-host re-verification (2026-12-28, lines 169-184) confirmed the G-04-3 occlusion/window-covered artifact conclusion (uncovered window updates in 0.091-0.421s with zero input); `04-UAT.md` Test 3 pass was removed from Gaps; resolution_status=disproven_artifact recorded 2027-01-02 in `12-RECONCILIATION.md`.
 
 bug_class: Bohrbug (deterministic under covered-window pure-idle condition; Heisenbug-like only in `rename`/`move`/reconnect where non-quiet or covered `view`-build side paths intermittently run)
 
@@ -115,7 +117,7 @@ started: Discovered during Phase 4 UAT on 2026-12-28 (branch `workspace-registry
 
 root_cause: The desktop window is held covered (`Cover::Windows`, `life.covered() == true`, `life.uncovered() == false`) on the Windows desktop during UAT (`RUNE_INSPECT_BACKGROUND=1` blocks focus/activation and idle `Look::Covered { again: None }` disarms re-look timers, while synthetic `input` RPCs never call `sighted()`), AND quiet SSE `inbox_waker` updates (`update_if` returning false + `tx.wake_after(0)`) take `Host::drain`'s `quiet` path (`WakeWork::Nothing`) and `new_events_in_turn`'s covered timer branch into `covered_wake()` directly rather than `covered_frame()`: `covered_wake` runs `tick::poll` (so `SessionStore` `entries`/`dirty`/`tombstones` and `s.sessions` DO update during idle) but deliberately defers `view`/`rt.tree` commits for ordinary covered updates and never arms `CoveredDraw` (whose `Asked` event only exists in `covered_frame()`), leaving `rt.tree` (read by `Method::Tree`) stale indefinitely until `input`/`wait` RPC's occluded-window offscreen fallback (`fallback_at = now`) runs `clock_advance`/`frame_step` to render the already-flushed `entries`.
 fix: N/A — diagnosis-only session (goal: find_root_cause_only)
-verification: N/A — diagnosis-only session (static code trace with `file:line` citations and read-only reconciliation of all existing UAT artifacts; no source files modified, no UAT scripts executed, no processes touched)
+verification: Follow-up real-host re-verification (2026-12-28, lines 169-184) disproved G-04-3 as a covered-window/occlusion artifact (uncovered window updated with zero input); 04-UAT.md Test 3 pass removed from Gaps; no feature source fix needed; recorded 2027-01-02 in `12-RECONCILIATION.md` (historical diagnosis trace above preserved)
 files_changed: []
 
 ## Suggested Fix Direction

@@ -196,3 +196,9 @@ After executor builds the desktop binary, run on a genuinely **uncovered, OS-for
 2. Focus an unopened session row via keyboard (`ArrowDown` from owning workspace header), confirm `tree` focused key == that row, delete via `DELETE /api/session/:id` with zero app input; expect focused key within ~1s to be `registry-row-workspace:{owner_dir_key}` and stay there at 3–4s.
 3. Open session row via click/Enter so it is the active tab, focus its sidebar row (`focus_key` or keyboard), confirm focused key, delete via HTTP with zero app input; expect after official tab switch settles (allow up to ~1–2s) focused key to land on owning/next workspace header and remain stable at 4s — NOT on sibling session row and NOT on `prompt`.
 4. Re-check menu-open guard (open `popup-menu` before triggering removal or while pending restore window active -> menu keeps focus, stays open) and normal ArrowDown order/open flows.
+
+## Closure pointer (2027-01-02)
+
+- **Status:** G-04-4 is closed by `04-02-PLAN.md` (`gap_ids: [G-04-4]`) and `04-02-SUMMARY.md` Cases A-F; corroborated by `04-VERIFICATION.md` (`gaps_closed`). Dated reconciliation record: `12-RECONCILIATION.md` (2027-01-02).
+- **Caveat:** the closure real-host evidence is agent-driven synthetic-attendance, not human-attended; human UIA/focus/visual rows remain `pending (manual/human-attended)`.
+- Historical diagnosis and frontmatter above are preserved unchanged.
