@@ -8,10 +8,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use core::time::Duration;
 
 use opencode_feature_workspace_registry::{
-    ProbeAnswer, ProbeBatch, ProbeCompletion, ProbeControl, ProbeFailKind, ProbeItem, ProbeTag,
+    AddOpenFetchCompletion, AddOpenFetchRequest, FetchedRows, ProbeAnswer, ProbeBatch,
+    ProbeCompletion, ProbeControl, ProbeFailKind, ProbeItem, ProbeTag,
 };
 use opencode_kernel::{AppEnv, Slot};
 use opencode_kit::client::Server;
+use opencode_kit::model::SessionInfo;
 use opencode_kit::servers::{ServerKey, ServerScope};
 use opencode_kit::wire_error::{WireError, WireKind};
 
@@ -119,7 +121,7 @@ fn row_outcome_with_l_tracking(
     classify(result)
 }
 
-fn push_and_wake(done: &Arc<Mutex<Vec<ProbeCompletion>>>, waker: &Option<rune::Waker>, completion: ProbeCompletion) {
+fn push_and_wake<T>(done: &Arc<Mutex<Vec<T>>>, waker: &Option<rune::Waker>, completion: T) {
     {
         let mut q = done.lock().unwrap_or_else(PoisonError::into_inner);
         q.push(completion);
@@ -127,20 +129,20 @@ fn push_and_wake(done: &Arc<Mutex<Vec<ProbeCompletion>>>, waker: &Option<rune::W
     if let Some(w) = waker { w(); }
 }
 
-struct ProbeReplyGuard {
-    done: Arc<Mutex<Vec<ProbeCompletion>>>,
+struct ReplyGuard<T> {
+    done: Arc<Mutex<Vec<T>>>,
     waker: Option<rune::Waker>,
-    fallback: Option<ProbeCompletion>,
+    fallback: Option<T>,
 }
 
-impl ProbeReplyGuard {
-    fn finish(mut self, completion: ProbeCompletion) {
+impl<T> ReplyGuard<T> {
+    fn finish(mut self, completion: T) {
         push_and_wake(&self.done, &self.waker, completion);
         self.fallback = None;
     }
 }
 
-impl Drop for ProbeReplyGuard {
+impl<T> Drop for ReplyGuard<T> {
     fn drop(&mut self) {
         if let Some(fallback) = self.fallback.take() {
             push_and_wake(&self.done, &self.waker, fallback);
@@ -182,82 +184,117 @@ enum JobKind { FetchL { scope: ServerScope, generation: u64, batch_epoch: u64 },
 
 struct JobSpec { server: Server, kind: JobKind, queue_epoch: u64, fallback: ProbeCompletion }
 
+enum RawSessionResult { Rows(Vec<SessionInfo>), Failed }
+struct RawSessionFetch { attempt: u64, server: ServerKey, scope: ServerScope, generation: u64, dir_key: String, result: RawSessionResult }
+struct SessionJob { server: Server, queue_epoch: u64, request: AddOpenFetchRequest, fallback: RawSessionFetch }
+enum QueuedJob { Probe(JobSpec), Session(SessionJob) }
+
+impl QueuedJob {
+    fn queue_epoch(&self) -> u64 { match self { Self::Probe(job) => job.queue_epoch, Self::Session(job) => job.queue_epoch } }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PoolStatus { Running, Closed, Failed }
 
 #[cfg(not(target_arch = "wasm32"))]
-struct NativeQueueState { status: PoolStatus, enabled: bool, epoch: u64, queue: VecDeque<JobSpec> }
+struct NativeQueueState { status: PoolStatus, enabled: bool, epoch: u64, queue: VecDeque<QueuedJob> }
 
 #[cfg(not(target_arch = "wasm32"))]
-struct PoolShared { state: Mutex<NativeQueueState>, cv: Condvar, done: Arc<Mutex<Vec<ProbeCompletion>>>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>, waker: Option<rune::Waker> }
+struct PoolShared { state: Mutex<NativeQueueState>, cv: Condvar, done: Arc<Mutex<Vec<ProbeCompletion>>>, done_sessions: Arc<Mutex<Vec<RawSessionFetch>>>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>, waker: Option<rune::Waker> }
 
 #[cfg(not(target_arch = "wasm32"))]
 struct PoolHandle { shared: Arc<PoolShared> }
 
 #[cfg(target_arch = "wasm32")]
-struct WasmQueue { closed: bool, enabled: bool, epoch: u64, queue: VecDeque<JobSpec>, wakers: [Option<Waker>; 4] }
+struct WasmQueue { closed: bool, enabled: bool, epoch: u64, queue: VecDeque<QueuedJob>, wakers: [Option<Waker>; 4] }
 
 #[cfg(target_arch = "wasm32")]
-struct PoolShared { state: Mutex<WasmQueue>, done: Arc<Mutex<Vec<ProbeCompletion>>>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>, waker: Option<rune::Waker> }
+struct PoolShared { state: Mutex<WasmQueue>, done: Arc<Mutex<Vec<ProbeCompletion>>>, done_sessions: Arc<Mutex<Vec<RawSessionFetch>>>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>, waker: Option<rune::Waker> }
 
 #[cfg(target_arch = "wasm32")]
 struct PoolHandle { shared: Arc<PoolShared> }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn execute_native_job(job: JobSpec, done: Arc<Mutex<Vec<ProbeCompletion>>>, waker: Option<rune::Waker>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>) {
-    let JobSpec { server, kind, fallback, .. } = job;
-    let guard = ProbeReplyGuard { done, waker, fallback: Some(fallback) };
-    match kind {
-        JobKind::FetchL { scope, generation, batch_epoch } => {
-            let res = opencode_kit::async_task::block_on_fast(server.get_json_within_with("/api/debug/location", Duration::from_secs(10), decode_debug_location_dirs));
-            let mut directories = match res { Ok(dirs) => dirs, Err(_) => Vec::new() };
-            directories.sort(); directories.dedup(); directories.retain(|d| !d.is_empty());
-            if !directories.is_empty() { clear_stale_l(&stale_l); }
-            guard.finish(ProbeCompletion::LResolved { scope, generation, batch_epoch, directories });
+fn execute_native_job(job: QueuedJob, done: Arc<Mutex<Vec<ProbeCompletion>>>, done_sessions: Arc<Mutex<Vec<RawSessionFetch>>>, waker: Option<rune::Waker>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>) {
+    match job {
+        QueuedJob::Probe(JobSpec { server, kind, fallback, .. }) => {
+            let guard = ReplyGuard { done, waker, fallback: Some(fallback) };
+            match kind {
+                JobKind::FetchL { scope, generation, batch_epoch } => {
+                    let res = opencode_kit::async_task::block_on_fast(server.get_json_within_with("/api/debug/location", Duration::from_secs(10), decode_debug_location_dirs));
+                    let mut directories = match res { Ok(dirs) => dirs, Err(_) => Vec::new() };
+                    directories.sort(); directories.dedup(); directories.retain(|d| !d.is_empty());
+                    if !directories.is_empty() { clear_stale_l(&stale_l); }
+                    guard.finish(ProbeCompletion::LResolved { scope, generation, batch_epoch, directories });
+                }
+                JobKind::Row { l, tag, key, directory } => {
+                    if l.is_empty() {
+                        guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::Other) });
+                        return;
+                    }
+                    if is_stale_l(&stale_l, &tag.scope, &l) {
+                        guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::StaleLocation) });
+                        return;
+                    }
+                    let url = build_fs_list_url(&l, &directory);
+                    let res = opencode_kit::async_task::block_on_fast(server.get_json_within_with(&url, Duration::from_secs(10), decode_fs_list));
+                    let answer = row_outcome_with_l_tracking(&tag.scope, &l, res, &stale_l);
+                    guard.finish(ProbeCompletion::Row { tag, key, answer });
+                }
+            }
         }
-        JobKind::Row { l, tag, key, directory } => {
-            if l.is_empty() {
-                guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::Other) });
-                return;
-            }
-            if is_stale_l(&stale_l, &tag.scope, &l) {
-                guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::StaleLocation) });
-                return;
-            }
-            let url = build_fs_list_url(&l, &directory);
-            let res = opencode_kit::async_task::block_on_fast(server.get_json_within_with(&url, Duration::from_secs(10), decode_fs_list));
-            let answer = row_outcome_with_l_tracking(&tag.scope, &l, res, &stale_l);
-            guard.finish(ProbeCompletion::Row { tag, key, answer });
+        QueuedJob::Session(SessionJob { server, request, fallback, .. }) => {
+            let guard = ReplyGuard { done: done_sessions, waker, fallback: Some(fallback) };
+            let AddOpenFetchRequest { attempt, server: server_key, scope, generation, dir_key, query_directory } = request;
+            let url = format!("/api/session?directory={}&parentID=null&archived=false&order=desc&limit=50", opencode_search::query::percent_encode(&query_directory));
+            let result = match opencode_kit::async_task::block_on_fast(server.get_json_within_with(&url, Duration::from_secs(8), SessionInfo::parse_sessions_bytes)) {
+                Ok(rows) => RawSessionResult::Rows(rows),
+                Err(_) => RawSessionResult::Failed,
+            };
+            guard.finish(RawSessionFetch { attempt, server: server_key, scope, generation, dir_key, result });
         }
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn execute_wasm_job(job: JobSpec, done: Arc<Mutex<Vec<ProbeCompletion>>>, waker: Option<rune::Waker>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>) {
-    let JobSpec { server, kind, fallback, .. } = job;
-    let guard = ProbeReplyGuard { done, waker, fallback: Some(fallback) };
-    match kind {
-        JobKind::FetchL { scope, generation, batch_epoch } => {
-            let res = server.get_json_within_with("/api/debug/location", Duration::from_secs(10), decode_debug_location_dirs).await;
-            let mut directories = match res { Ok(dirs) => dirs, Err(_) => Vec::new() };
-            directories.sort(); directories.dedup(); directories.retain(|d| !d.is_empty());
-            if !directories.is_empty() { clear_stale_l(&stale_l); }
-            guard.finish(ProbeCompletion::LResolved { scope, generation, batch_epoch, directories });
+async fn execute_wasm_job(job: QueuedJob, done: Arc<Mutex<Vec<ProbeCompletion>>>, done_sessions: Arc<Mutex<Vec<RawSessionFetch>>>, waker: Option<rune::Waker>, stale_l: Arc<Mutex<Option<(ServerScope, String)>>>) {
+    match job {
+        QueuedJob::Probe(JobSpec { server, kind, fallback, .. }) => {
+            let guard = ReplyGuard { done, waker, fallback: Some(fallback) };
+            match kind {
+                JobKind::FetchL { scope, generation, batch_epoch } => {
+                    let res = server.get_json_within_with("/api/debug/location", Duration::from_secs(10), decode_debug_location_dirs).await;
+                    let mut directories = match res { Ok(dirs) => dirs, Err(_) => Vec::new() };
+                    directories.sort(); directories.dedup(); directories.retain(|d| !d.is_empty());
+                    if !directories.is_empty() { clear_stale_l(&stale_l); }
+                    guard.finish(ProbeCompletion::LResolved { scope, generation, batch_epoch, directories });
+                }
+                JobKind::Row { l, tag, key, directory } => {
+                    if l.is_empty() {
+                        guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::Other) });
+                        return;
+                    }
+                    if is_stale_l(&stale_l, &tag.scope, &l) {
+                        guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::StaleLocation) });
+                        return;
+                    }
+                    let url = build_fs_list_url(&l, &directory);
+                    let res = server.get_json_within_with(&url, Duration::from_secs(10), decode_fs_list).await;
+                    let answer = row_outcome_with_l_tracking(&tag.scope, &l, res, &stale_l);
+                    guard.finish(ProbeCompletion::Row { tag, key, answer });
+                }
+            }
         }
-        JobKind::Row { l, tag, key, directory } => {
-            if l.is_empty() {
-                guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::Other) });
-                return;
-            }
-            if is_stale_l(&stale_l, &tag.scope, &l) {
-                guard.finish(ProbeCompletion::Row { tag, key, answer: ProbeAnswer::Inconclusive(ProbeFailKind::StaleLocation) });
-                return;
-            }
-            let url = build_fs_list_url(&l, &directory);
-            let res = server.get_json_within_with(&url, Duration::from_secs(10), decode_fs_list).await;
-            let answer = row_outcome_with_l_tracking(&tag.scope, &l, res, &stale_l);
-            guard.finish(ProbeCompletion::Row { tag, key, answer });
+        QueuedJob::Session(SessionJob { server, request, fallback, .. }) => {
+            let guard = ReplyGuard { done: done_sessions, waker, fallback: Some(fallback) };
+            let AddOpenFetchRequest { attempt, server: server_key, scope, generation, dir_key, query_directory } = request;
+            let url = format!("/api/session?directory={}&parentID=null&archived=false&order=desc&limit=50", opencode_search::query::percent_encode(&query_directory));
+            let result = match server.get_json_within_with(&url, Duration::from_secs(8), SessionInfo::parse_sessions_bytes).await {
+                Ok(rows) => RawSessionResult::Rows(rows),
+                Err(_) => RawSessionResult::Failed,
+            };
+            guard.finish(RawSessionFetch { attempt, server: server_key, scope, generation, dir_key, result });
         }
     }
 }
@@ -282,6 +319,7 @@ fn ensure_pool_started(app: &App, slot: &ProbePoolSlot) {
         state: Mutex::new(NativeQueueState { status: PoolStatus::Running, enabled: true, epoch: 0, queue: VecDeque::new() }),
         cv: Condvar::new(),
         done: Arc::new(Mutex::new(Vec::new())),
+        done_sessions: Arc::new(Mutex::new(Vec::new())),
         stale_l: Arc::new(Mutex::new(None)),
         waker: app.waker(),
     });
@@ -305,21 +343,30 @@ fn ensure_pool_started(app: &App, slot: &ProbePoolSlot) {
 #[cfg(not(target_arch = "wasm32"))]
 fn native_worker_loop(shared: Arc<PoolShared>) {
     loop {
+        let mut dropped_sessions: Vec<RawSessionFetch> = Vec::new();
         let next_job = {
             let mut g = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
             loop {
-                if g.status != PoolStatus::Running { return; }
+                if g.status != PoolStatus::Running { break None; }
                 let popped = if g.enabled { g.queue.pop_front() } else { None };
                 match popped {
-                    Some(job) if job.queue_epoch == g.epoch => break Some(job),
-                    Some(_) => continue,
+                    Some(job) if job.queue_epoch() == g.epoch => break Some(job),
+                    Some(job) => {
+                        if let QueuedJob::Session(session) = job {
+                            dropped_sessions.push(session.fallback);
+                        }
+                        continue;
+                    }
                     None => g = shared.cv.wait(g).unwrap_or_else(PoisonError::into_inner),
                 }
             }
         };
+        for fallback in dropped_sessions {
+            push_and_wake(&shared.done_sessions, &shared.waker, fallback);
+        }
         let Some(job) = next_job else { return; };
         let _job_panic_guard = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            execute_native_job(job, Arc::clone(&shared.done), shared.waker.clone(), Arc::clone(&shared.stale_l));
+            execute_native_job(job, Arc::clone(&shared.done), Arc::clone(&shared.done_sessions), shared.waker.clone(), Arc::clone(&shared.stale_l));
         }));
     }
 }
@@ -331,6 +378,7 @@ fn ensure_pool_started(app: &App, slot: &ProbePoolSlot) {
     let shared = Arc::new(PoolShared {
         state: Mutex::new(WasmQueue { closed: false, enabled: true, epoch: 0, queue: VecDeque::new(), wakers: std::array::from_fn(|_| None) }),
         done: Arc::new(Mutex::new(Vec::new())),
+        done_sessions: Arc::new(Mutex::new(Vec::new())),
         stale_l: Arc::new(Mutex::new(None)),
         waker: app.waker(),
     });
@@ -344,26 +392,50 @@ fn ensure_pool_started(app: &App, slot: &ProbePoolSlot) {
 async fn lane_loop(sh: Arc<PoolShared>, idx: usize) {
     loop {
         let next = poll_fn(|cx| {
-            let mut q = sh.state.lock().unwrap_or_else(PoisonError::into_inner);
-            if q.closed { return Poll::Ready(None); }
-            loop {
-                let item = q.queue.pop_front();
-                match item {
-                    Some(job) if q.enabled && job.queue_epoch == q.epoch => {
-                        q.wakers[idx] = None;
-                        return Poll::Ready(Some(job));
+            let mut dropped_sessions: Vec<RawSessionFetch> = Vec::new();
+            let outcome = {
+                let mut q = sh.state.lock().unwrap_or_else(PoisonError::into_inner);
+                if q.closed {
+                    None
+                } else {
+                    loop {
+                        let item = q.queue.pop_front();
+                        match item {
+                            Some(job) if q.enabled && job.queue_epoch() == q.epoch => {
+                                q.wakers[idx] = None;
+                                break Some(Some(job));
+                            }
+                            Some(job) => {
+                                if let QueuedJob::Session(session) = job {
+                                    dropped_sessions.push(session.fallback);
+                                }
+                                continue;
+                            }
+                            None => {
+                                q.wakers[idx] = Some(cx.waker().clone());
+                                break Some(None);
+                            }
+                        }
                     }
-                    Some(_) => continue,
-                    None => break,
                 }
+            };
+            for fallback in dropped_sessions {
+                push_and_wake(&sh.done_sessions, &sh.waker, fallback);
             }
-            q.wakers[idx] = Some(cx.waker().clone());
-            Poll::Pending
+            match outcome {
+                Some(Some(job)) => Poll::Ready(Some(job)),
+                Some(None) => Poll::Pending,
+                None => Poll::Ready(None),
+            }
         })
         .await;
         let Some(job) = next else { break; };
-        execute_wasm_job(job, Arc::clone(&sh.done), sh.waker.clone(), Arc::clone(&sh.stale_l)).await;
+        execute_wasm_job(job, Arc::clone(&sh.done), Arc::clone(&sh.done_sessions), sh.waker.clone(), Arc::clone(&sh.stale_l)).await;
     }
+}
+
+fn clear_session_done(sh: &PoolShared) {
+    { let mut q = sh.done_sessions.lock().unwrap_or_else(PoisonError::into_inner); q.clear(); }
 }
 
 pub(super) fn run_work(app: &App, batch: ProbeBatch) {
@@ -374,12 +446,25 @@ pub(super) fn run_work(app: &App, batch: ProbeBatch) {
             if let Some(sh) = slot.handle.borrow().as_ref().map(|h| Arc::clone(&h.shared)) {
                 { let mut state = sh.state.lock().unwrap_or_else(PoisonError::into_inner); state.enabled = false; state.epoch = state.epoch.wrapping_add(1); state.queue.clear(); if state.queue.capacity() > 64 { state.queue.shrink_to(16); } }
                 clear_stale_l(&sh.stale_l);
+                clear_session_done(&sh);
                 wake_pool(&sh);
             }
         }
         ProbeControl::CancelQueued => {
             if let Some(sh) = slot.handle.borrow().as_ref().map(|h| Arc::clone(&h.shared)) {
-                { let mut state = sh.state.lock().unwrap_or_else(PoisonError::into_inner); state.epoch = state.epoch.wrapping_add(1); state.queue.clear(); if state.queue.capacity() > 64 { state.queue.shrink_to(16); } }
+                {
+                    let mut state = sh.state.lock().unwrap_or_else(PoisonError::into_inner);
+                    state.epoch = state.epoch.wrapping_add(1);
+                    let epoch = state.epoch;
+                    state.queue.retain_mut(|job| match job {
+                        QueuedJob::Probe(_) => false,
+                        QueuedJob::Session(session) => {
+                            session.queue_epoch = epoch;
+                            true
+                        }
+                    });
+                    if state.queue.capacity() > 64 { state.queue.shrink_to(16); }
+                }
                 clear_stale_l(&sh.stale_l);
                 wake_pool(&sh);
             }
@@ -402,14 +487,14 @@ pub(super) fn run_work(app: &App, batch: ProbeBatch) {
                 return;
             }
             let epoch = { let state = sh.state.lock().unwrap_or_else(PoisonError::into_inner); state.epoch };
-            let mut jobs: Vec<JobSpec> = Vec::new();
+            let mut jobs: Vec<QueuedJob> = Vec::new();
             for item in batch.items {
                 match item {
                     ProbeItem::FetchL { server: server_key, scope, generation, batch_epoch } => {
                         clear_stale_l(&sh.stale_l);
                         let fallback = ProbeCompletion::LResolved { scope: scope.clone(), generation, batch_epoch, directories: Vec::new() };
                         if let Some(server) = probe_client(app, &server_key) {
-                            jobs.push(JobSpec { server, kind: JobKind::FetchL { scope, generation, batch_epoch }, queue_epoch: epoch, fallback });
+                            jobs.push(QueuedJob::Probe(JobSpec { server, kind: JobKind::FetchL { scope, generation, batch_epoch }, queue_epoch: epoch, fallback }));
                         } else {
                             push_and_wake(&sh.done, &sh.waker, fallback);
                         }
@@ -421,7 +506,7 @@ pub(super) fn run_work(app: &App, batch: ProbeBatch) {
                         }
                         let fallback = ProbeCompletion::Row { tag: tag.clone(), key: key.clone(), answer: ProbeAnswer::Inconclusive(ProbeFailKind::Transport) };
                         if let Some(server) = probe_client(app, &server_key) {
-                            jobs.push(JobSpec { server, kind: JobKind::Row { l, tag, key, directory }, queue_epoch: epoch, fallback });
+                            jobs.push(QueuedJob::Probe(JobSpec { server, kind: JobKind::Row { l, tag, key, directory }, queue_epoch: epoch, fallback }));
                         } else {
                             push_and_wake(&sh.done, &sh.waker, fallback);
                         }
@@ -442,23 +527,67 @@ pub(super) fn drain_done(app: &App) -> Vec<ProbeCompletion> {
     { let mut q = sh.done.lock().unwrap_or_else(PoisonError::into_inner); std::mem::take(&mut *q) }
 }
 
+pub(super) fn request_session_list(app: &App, request: AddOpenFetchRequest) {
+    if !app.live() { return; }
+    let slot = app.kernel.slots.untracked(&PROBE_POOL);
+    ensure_pool_started(app, slot);
+    let shared = slot.handle.borrow().as_ref().map(|h| Arc::clone(&h.shared));
+    let Some(sh) = shared else { return; };
+    let fallback = RawSessionFetch { attempt: request.attempt, server: request.server.clone(), scope: request.scope.clone(), generation: request.generation, dir_key: request.dir_key.clone(), result: RawSessionResult::Failed };
+    let (accepting, epoch) = {
+        let mut state = sh.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.enabled = true;
+        #[cfg(not(target_arch = "wasm32"))]
+        { (state.status == PoolStatus::Running, state.epoch) }
+        #[cfg(target_arch = "wasm32")]
+        { (!state.closed, state.epoch) }
+    };
+    match probe_client(app, &request.server) {
+        Some(server) if accepting => {
+            let job = SessionJob { server, queue_epoch: epoch, request, fallback };
+            { let mut state = sh.state.lock().unwrap_or_else(PoisonError::into_inner); state.queue.push_back(QueuedJob::Session(job)); }
+            wake_pool(&sh);
+        }
+        _ => push_and_wake(&sh.done_sessions, &sh.waker, fallback),
+    }
+}
+
+pub(super) fn drain_session_lists(app: &App) -> Vec<AddOpenFetchCompletion> {
+    let shared = app.kernel.slots.untracked(&PROBE_POOL).handle.borrow().as_ref().map(|h| Arc::clone(&h.shared));
+    let Some(sh) = shared else { return Vec::new(); };
+    let raws = { let mut q = sh.done_sessions.lock().unwrap_or_else(PoisonError::into_inner); std::mem::take(&mut *q) };
+    if raws.is_empty() { return Vec::new(); }
+    let marks = app.marks_snapshot();
+    let recent = rune::Tracked::untracked(&app.recent_page);
+    raws.into_iter().map(|raw| {
+        let rows = match raw.result {
+            RawSessionResult::Rows(infos) => FetchedRows::Rows(infos.iter().map(|info| super::registry_session(app, &raw.server, info, &marks, &recent)).collect()),
+            RawSessionResult::Failed => FetchedRows::Failed,
+        };
+        AddOpenFetchCompletion { attempt: raw.attempt, scope: raw.scope, generation: raw.generation, dir_key: raw.dir_key, rows }
+    }).collect()
+}
+
 pub(super) fn close_window(app: &mut App) {
     let shared = app.kernel.slots.untracked(&PROBE_POOL).handle.borrow().as_ref().map(|h| Arc::clone(&h.shared));
-    let Some(sh) = shared else { return; };
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        { let mut state = sh.state.lock().unwrap_or_else(PoisonError::into_inner); state.status = PoolStatus::Closed; state.enabled = false; state.epoch = state.epoch.wrapping_add(1); state.queue.clear(); if state.queue.capacity() > 64 { state.queue.shrink_to(16); } }
-        sh.cv.notify_all();
+    if let Some(sh) = shared {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            { let mut state = sh.state.lock().unwrap_or_else(PoisonError::into_inner); state.status = PoolStatus::Closed; state.enabled = false; state.epoch = state.epoch.wrapping_add(1); state.queue.clear(); if state.queue.capacity() > 64 { state.queue.shrink_to(16); } }
+            sh.cv.notify_all();
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let wakers = {
+                let mut q = sh.state.lock().unwrap_or_else(PoisonError::into_inner);
+                q.closed = true; q.enabled = false; q.epoch = q.epoch.wrapping_add(1); q.queue.clear();
+                if q.queue.capacity() > 64 { q.queue.shrink_to(16); }
+                [q.wakers[0].take(), q.wakers[1].take(), q.wakers[2].take(), q.wakers[3].take()]
+            };
+            for w in wakers.into_iter().flatten() { w.wake(); }
+        }
+        clear_session_done(&sh);
+        clear_stale_l(&sh.stale_l);
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let wakers = {
-            let mut q = sh.state.lock().unwrap_or_else(PoisonError::into_inner);
-            q.closed = true; q.enabled = false; q.epoch = q.epoch.wrapping_add(1); q.queue.clear();
-            if q.queue.capacity() > 64 { q.queue.shrink_to(16); }
-            [q.wakers[0].take(), q.wakers[1].take(), q.wakers[2].take(), q.wakers[3].take()]
-        };
-        for w in wakers.into_iter().flatten() { w.wake(); }
-    }
-    clear_stale_l(&sh.stale_l);
+    opencode_feature_workspace_registry::dispose(app);
 }

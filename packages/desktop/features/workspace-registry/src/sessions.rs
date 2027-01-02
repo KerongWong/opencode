@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use opencode_kit::servers::ServerScope;
 
+use crate::add_open::{AddOpenEffect, AddOpenEvent, AddOpenState, transition_add_open};
 use crate::host::{RegistrySession, WorkspaceRegistryHost};
 use crate::path::{HostPlatform, directory_key};
 use crate::project;
@@ -153,7 +154,7 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
             true
         }
         SessionEvent::Deleted { id } => {
-            let matched = {
+            let (matched, fetched_hit, recent_hit, add_dir) = {
                 let Some(scope_state) = host.registry().scopes.get(&scope) else {
                     return false;
                 };
@@ -161,22 +162,45 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
                 if store.server.as_ref() != Some(&server) {
                     return false;
                 }
-                store
+                let matched = store
                     .dir_for_session(&id)
-                    .filter(|key| visible.contains(key))
+                    .filter(|key| visible.contains(key));
+                let (fetched_hit, recent_hit) = fetched_hit_status(scope_state, &id);
+                let add_dir = match &*scope_state.add_open.borrow() {
+                    AddOpenState::Awaiting { dir_key, .. }
+                    | AddOpenState::Opening { dir_key, .. } => Some(dir_key.clone()),
+                    _ => None,
+                };
+                (matched, fetched_hit, recent_hit, add_dir)
             };
-            let Some(key) = matched else {
+            let Some(key) = matched.or(add_dir) else {
                 return false;
             };
             let state = host.registry_mut();
             let Some(scope_state) = state.scopes.get_mut(&scope) else {
                 return false;
             };
-            let mut store = scope_state.sessions.borrow_mut();
-            if store.ensure_server(&server) {
-                return false;
+            let mut fail_watch = false;
+            {
+                let mut store = scope_state.sessions.borrow_mut();
+                if store.ensure_server(&server) {
+                    return false;
+                }
+                store.apply_deleted(&id, &key);
+                drop(store);
+                if fetched_hit {
+                    if recent_hit {
+                        fail_watch = fail_add_open_attempt(scope_state);
+                    } else if let Some(fetched) =
+                        scope_state.add_open_fetched.borrow_mut().as_mut()
+                    {
+                        fetched.fetched_session_ids.remove(&id);
+                    }
+                }
             }
-            store.apply_deleted(&id, &key);
+            if fail_watch {
+                state.pending_add_open_wake_cancel.set(true);
+            }
             true
         }
         SessionEvent::Archived { id }
@@ -212,43 +236,105 @@ pub fn session_event(host: &mut dyn WorkspaceRegistryHost, event: SessionEvent) 
         }
         SessionEvent::Moved { id, directory } => {
             let new_key = directory_key(&directory, platform);
-            let old_key = {
+            let (old_key, fetched_hit, recent_hit, add_active, had_moved) = {
                 let Some(scope_state) = host.registry().scopes.get(&scope) else {
                     return false;
                 };
                 let store = scope_state.sessions.borrow();
-                if store.server.as_ref() != Some(&server) {
+                let old_key = if store.server.as_ref() != Some(&server) {
                     None
                 } else {
                     store.dir_for_session(&id)
-                }
+                };
+                let (fetched_hit, recent_hit) = fetched_hit_status(scope_state, &id);
+                let had_moved = store.moved.contains_key(&id);
+                let add_active = matches!(
+                    &*scope_state.add_open.borrow(),
+                    AddOpenState::Awaiting { .. } | AddOpenState::Opening { .. }
+                );
+                (old_key, fetched_hit, recent_hit, add_active, had_moved)
             };
             let old_visible = old_key
                 .as_ref()
                 .is_some_and(|key| visible.contains(key));
             let new_visible = !new_key.is_empty() && visible.contains(&new_key);
-            if !old_visible && !new_visible {
+            if !old_visible && !new_visible && !fetched_hit && !add_active && !had_moved {
                 return false;
             }
             let state = host.registry_mut();
             let Some(scope_state) = state.scopes.get_mut(&scope) else {
                 return false;
             };
-            let mut store = scope_state.sessions.borrow_mut();
-            store.ensure_server(&server);
-            if !new_key.is_empty() {
-                store.index_session(&id, &new_key);
+            let mut fail_watch = false;
+            {
+                let mut store = scope_state.sessions.borrow_mut();
+                store.ensure_server(&server);
+                if add_active || fetched_hit {
+                    store.record_moved(&id, &new_key);
+                } else {
+                    store.moved.remove(&id);
+                }
+                if old_visible || new_visible {
+                    if !new_key.is_empty() {
+                        store.index_session(&id, &new_key);
+                    }
+                    if old_visible && let Some(old) = old_key {
+                        store.dirty.insert(old);
+                    }
+                    if new_visible {
+                        store.dirty.insert(new_key);
+                    }
+                    store.bump_rows();
+                }
+                drop(store);
+                if fetched_hit {
+                    if recent_hit {
+                        fail_watch = fail_add_open_attempt(scope_state);
+                    } else if let Some(fetched) =
+                        scope_state.add_open_fetched.borrow_mut().as_mut()
+                    {
+                        fetched.fetched_session_ids.remove(&id);
+                    }
+                }
             }
-            if old_visible && let Some(old) = old_key {
-                store.dirty.insert(old);
+            if fail_watch {
+                state.pending_add_open_wake_cancel.set(true);
             }
-            if new_visible {
-                store.dirty.insert(new_key);
-            }
-            store.bump_rows();
             true
         }
     }
+}
+
+fn fetched_hit_status(scope_state: &crate::state::ScopeState, id: &str) -> (bool, bool) {
+    let fetched = scope_state.add_open_fetched.borrow();
+    match fetched.as_ref() {
+        Some(fetched) => (
+            fetched.fetched_session_ids.contains(id),
+            fetched.recent_session_id.as_deref() == Some(id),
+        ),
+        None => (false, false),
+    }
+}
+
+fn fail_add_open_attempt(scope_state: &mut crate::state::ScopeState) -> bool {
+    let attempt = {
+        let machine = scope_state.add_open.borrow();
+        match &*machine {
+            AddOpenState::Awaiting { attempt, .. } | AddOpenState::Opening { attempt, .. } => {
+                *attempt
+            }
+            _ => return false,
+        }
+    };
+    let effects = transition_add_open(
+        &mut scope_state.add_open.borrow_mut(),
+        AddOpenEvent::OpenFailed { attempt },
+    );
+    scope_state.add_open_fetched.replace(None);
+    scope_state.sessions.borrow_mut().moved.clear();
+    effects
+        .iter()
+        .any(|effect| matches!(effect, AddOpenEffect::WatchStop))
 }
 
 /// Reconnect notification: clears active-scope session caches/maps/tombstones and schedules one
@@ -267,12 +353,15 @@ pub fn session_reconnected(host: &mut dyn WorkspaceRegistryHost) -> bool {
     scope_state.spelling_checked.set(false);
     scope_state.spelling_stamp.set(None);
     scope_state.waterlines.borrow_mut().clear();
+    *scope_state.add_open.borrow_mut() = AddOpenState::Idle;
+    *scope_state.add_open_fetched.borrow_mut() = None;
     let mut store = scope_state.sessions.borrow_mut();
     store.clear();
     store.server = Some(server);
     store.reload = ReloadState::Pending;
     drop(store);
     crate::availability::request_reconnect_round(&mut scope_state.availability.borrow_mut());
+    state.pending_add_open_wake_cancel.set(true);
     true
 }
 

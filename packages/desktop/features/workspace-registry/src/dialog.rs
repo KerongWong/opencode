@@ -174,3 +174,106 @@ pub fn remove_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H
         card,
     )
 }
+
+pub fn maintenance_card<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
+    let scope = s
+        .registry()
+        .dialog
+        .scope()
+        .cloned()
+        .unwrap_or_else(|| s.active_scope());
+    let count = crate::maintenance::orphan_expanded_count(s, &scope);
+    let k = kit(p);
+    let title = t!("rune.registry.maintenance.title");
+    let description = t!("rune.registry.maintenance.description");
+    let count_text = opencode_i18n::plural!("rune.registry.maintenance.count", count);
+    let cancel_btn = button(t!("common.cancel"), ButtonVariant::Ghost)
+        .on_press(|s: &mut H, tx: &mut Tx| {
+            cancel_dialog(s, tx);
+            tx.instant();
+        })
+        .build(&k)
+        .key("registry-maintain-cancel")
+        .autofocus();
+    let confirm_btn = opencode_ui::widgets::not_allowed(
+        button(t!("rune.registry.maintenance.confirm"), ButtonVariant::Contrast)
+            .disabled(count == 0)
+            .on_press(|s: &mut H, tx: &mut Tx| {
+                crate::maintenance::confirm_maintenance(s, tx);
+                tx.instant();
+            })
+            .build(&k)
+            .key("registry-maintain-confirm"),
+        count == 0,
+    );
+    col()
+        .key("registry-maintain-dialog")
+        .role("dialog")
+        .label_static(title)
+        .described_by("registry-maintain-desc")
+        .radius(6.0)
+        .fill(p.layer1)
+        .elevate(p.overlay)
+        .clip_soft(0.0)
+        .modal_tx(true, |s: &mut H, tx: &mut Tx| {
+            cancel_dialog(s, tx);
+            tx.instant();
+        })
+        .child(
+            col()
+                .key("registry-maintain-header")
+                .w_full()
+                .padding(16.0)
+                .gap(4.0)
+                .child(text(title).font(TITLE).color(p.text))
+                .child(
+                    text(description)
+                        .key("registry-maintain-desc")
+                        .font(BODY)
+                        .color(p.muted)
+                        .wrap()
+                        .w_full(),
+                ),
+        )
+        .child(
+            col()
+                .key("registry-maintain-body")
+                .w_full()
+                .px(16.0)
+                .child(
+                    text(count_text)
+                        .key("registry-maintain-count")
+                        .font(BODY)
+                        .color(p.text)
+                        .wrap()
+                        .w_full(),
+                ),
+        )
+        .child(
+            row()
+                .key("registry-maintain-footer")
+                .w_full()
+                .padding(16.0)
+                .gap(8.0)
+                .child(spacer())
+                .child(cancel_btn)
+                .child(confirm_btn),
+        )
+}
+
+pub fn maintenance_view<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal, cx: &Cx<H>) -> Vec<El> {
+    if !s.registry_enabled() {
+        return Vec::new();
+    }
+    if !matches!(&s.registry().dialog, DialogState::MaintainExpanded { .. }) {
+        return Vec::new();
+    }
+    sized_modal(
+        "registry-maintain-dialog",
+        p,
+        DialogSize::Normal,
+        Fit::Content,
+        dialog_window(cx, s.zoom()),
+        maintenance_card(s, p),
+    )
+}

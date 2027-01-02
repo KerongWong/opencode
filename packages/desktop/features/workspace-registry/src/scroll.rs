@@ -416,14 +416,14 @@ fn persist_user_offset(host: &mut dyn WorkspaceRegistryHost, scope: &ServerScope
                 (ch, None)
             }
             Phase::Ready(mut doc) => {
-                if doc.set_scroll_top(y) {
-                    let value = doc.to_json();
-                    scope_state.phase = Phase::Ready(doc);
-                    (true, Some(value))
+                let changed = doc.set_scroll_top(y);
+                let value = if changed && scope_state.platform_mismatch_entries == 0 {
+                    Some(doc.to_json())
                 } else {
-                    scope_state.phase = Phase::Ready(doc);
-                    (false, None)
-                }
+                    None
+                };
+                scope_state.phase = Phase::Ready(doc);
+                (changed, value)
             }
         }
     };

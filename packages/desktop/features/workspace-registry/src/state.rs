@@ -1,10 +1,11 @@
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use opencode_kit::servers::ServerScope;
 use rune::{TextEdit, Tx};
 
+use crate::add_open::{AddOpenFetched, AddOpenState};
 use crate::availability::ScopeAvailability;
 use crate::host::{RegistrySession, WorkspaceRegistryHost};
 use crate::model::WorkspaceRegistry;
@@ -48,10 +49,17 @@ pub(crate) struct ScopeState {
     pub(crate) scroll: RefCell<ScrollState>,
     pub(crate) sessions: RefCell<SessionStore>,
     pub(crate) availability: RefCell<ScopeAvailability>,
+    pub(crate) add_open: RefCell<AddOpenState>,
+    pub(crate) add_open_fetched: RefCell<Option<AddOpenFetched>>,
     pub(crate) waterlines: RefCell<BTreeMap<String, WaterlineState>>,
     pub(crate) spelling_checked: Cell<bool>,
     pub(crate) spelling_stamp: Cell<Option<u64>>,
     pub(crate) focus_restore: SessionFocusRestore,
+    /// Raw pre-`registrable` protection keys rebuilt at every decode site; memory-only.
+    pub(crate) raw_protected: BTreeSet<String>,
+    /// Raw entries registrable only on another `HostPlatform`; rebuilt at every decode site,
+    /// memory-only and never persisted.
+    pub(crate) platform_mismatch_entries: usize,
 }
 
 impl ScopeState {
@@ -63,10 +71,14 @@ impl ScopeState {
             scroll: RefCell::new(ScrollState::new(saved)),
             sessions: RefCell::new(SessionStore::default()),
             availability: RefCell::new(ScopeAvailability::default()),
+            add_open: RefCell::new(AddOpenState::Idle),
+            add_open_fetched: RefCell::new(None),
             waterlines: RefCell::new(BTreeMap::new()),
             spelling_checked: Cell::new(false),
             spelling_stamp: Cell::new(None),
             focus_restore: SessionFocusRestore::Idle,
+            raw_protected: BTreeSet::new(),
+            platform_mismatch_entries: 0,
         }
     }
 
@@ -108,29 +120,38 @@ pub(crate) enum DialogState {
         title: String,
         return_focus: Option<String>,
     },
+    MaintainExpanded {
+        scope: ServerScope,
+        generation: u64,
+        return_focus: Option<String>,
+    },
 }
 
 impl DialogState {
     pub(crate) fn scope(&self) -> Option<&ServerScope> {
         match self {
             Self::Closed => None,
-            Self::Rename { scope, .. } | Self::Remove { scope, .. } => Some(scope),
+            Self::Rename { scope, .. }
+            | Self::Remove { scope, .. }
+            | Self::MaintainExpanded { scope, .. } => Some(scope),
         }
     }
 
     pub(crate) fn generation(&self) -> Option<u64> {
         match self {
             Self::Closed => None,
-            Self::Rename { generation, .. } | Self::Remove { generation, .. } => Some(*generation),
+            Self::Rename { generation, .. }
+            | Self::Remove { generation, .. }
+            | Self::MaintainExpanded { generation, .. } => Some(*generation),
         }
     }
 
     pub(crate) fn return_focus(&self) -> Option<String> {
         match self {
             Self::Closed => None,
-            Self::Rename { return_focus, .. } | Self::Remove { return_focus, .. } => {
-                return_focus.clone()
-            }
+            Self::Rename { return_focus, .. }
+            | Self::Remove { return_focus, .. }
+            | Self::MaintainExpanded { return_focus, .. } => return_focus.clone(),
         }
     }
 
@@ -139,33 +160,34 @@ impl DialogState {
             Self::Closed => None,
             Self::Rename { .. } => Some(crate::RENAME_OVERLAY_ID),
             Self::Remove { .. } => Some(crate::REMOVE_OVERLAY_ID),
+            Self::MaintainExpanded { .. } => Some(crate::MAINTAIN_OVERLAY_ID),
         }
     }
 
     pub(crate) fn is_open(&self) -> bool {
         match self {
             Self::Closed => false,
-            Self::Rename { .. } | Self::Remove { .. } => true,
+            Self::Rename { .. } | Self::Remove { .. } | Self::MaintainExpanded { .. } => true,
         }
     }
 
     pub(crate) fn rename_edit(&self) -> Option<&TextEdit> {
         match self {
             Self::Rename { editor, .. } => Some(editor.as_ref()),
-            Self::Closed | Self::Remove { .. } => None,
+            Self::Closed | Self::Remove { .. } | Self::MaintainExpanded { .. } => None,
         }
     }
 
     pub(crate) fn rename_edit_mut(&mut self) -> Option<&mut TextEdit> {
         match self {
             Self::Rename { editor, .. } => Some(editor.as_mut()),
-            Self::Closed | Self::Remove { .. } => None,
+            Self::Closed | Self::Remove { .. } | Self::MaintainExpanded { .. } => None,
         }
     }
 }
 
 pub(crate) type PendingPick =
-    Box<dyn FnOnce(&mut dyn WorkspaceRegistryHost, Option<String>, &mut Tx) + 'static>;
+    Box<dyn FnOnce(&mut dyn WorkspaceRegistryHost, Option<String>, f64, &mut Tx) + 'static>;
 pub type PickedQueue = Rc<RefCell<Vec<(u64, Option<String>)>>>;
 
 pub(crate) struct PendingPickEntry {
@@ -325,6 +347,7 @@ pub struct State {
     pub(crate) next_token: u64,
     pub(crate) scroll_inbox: Rc<RefCell<Vec<(ServerScope, u64, ScrollInput)>>>,
     pub(crate) pending_scroll_wake_cancel: Cell<bool>,
+    pub(crate) pending_add_open_wake_cancel: Cell<bool>,
     pub(crate) rects: Rc<RefCell<HashMap<String, [f32; 4]>>>,
     pub(crate) drag: DragState,
     pub(crate) last_scope: Option<ServerScope>,
@@ -343,6 +366,7 @@ impl Default for State {
             next_token: 0,
             scroll_inbox: Rc::new(RefCell::new(Vec::new())),
             pending_scroll_wake_cancel: Cell::new(false),
+            pending_add_open_wake_cancel: Cell::new(false),
             rects: Rc::new(RefCell::new(HashMap::new())),
             drag: DragState::Idle,
             last_scope: None,
@@ -410,6 +434,10 @@ impl State {
 
     pub fn remove_dialog_open(&self) -> bool {
         self.dialog.overlay_id() == Some(crate::REMOVE_OVERLAY_ID)
+    }
+
+    pub fn maintenance_dialog_open(&self) -> bool {
+        self.dialog.overlay_id() == Some(crate::MAINTAIN_OVERLAY_ID)
     }
 
     pub(crate) fn rename_edit(&self) -> Option<&TextEdit> {

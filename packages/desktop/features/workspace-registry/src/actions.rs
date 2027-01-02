@@ -245,7 +245,11 @@ fn commit_candidate(
                 (true, None)
             }
             Phase::Ready(_) => {
-                let value = if persists { Some(candidate.to_json()) } else { None };
+                let value = if persists && scope_state.platform_mismatch_entries == 0 {
+                    Some(candidate.to_json())
+                } else {
+                    None
+                };
                 scope_state.phase = Phase::Ready(candidate);
                 (true, value)
             }
@@ -371,13 +375,15 @@ pub fn add_folder(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
         state.next_token = state.next_token.wrapping_add(1).max(1);
         state.next_token
     };
+    let server = host.active_server();
+    let callback_server = server.clone();
     let callback_scope = scope.clone();
     let callback_generation = generation;
     host.registry_mut().pending_picks.push(PendingPickEntry {
         token,
         scope: scope.clone(),
         generation,
-        done: Box::new(move |host, directory, _tx| {
+        done: Box::new(move |host, directory, now, tx| {
             let Some(directory) = directory else {
                 return;
             };
@@ -387,10 +393,9 @@ pub fn add_folder(host: &mut dyn WorkspaceRegistryHost, tx: &mut Tx) {
             {
                 return;
             }
-            add_folder_in(host, &callback_scope, &directory);
+            crate::add_open::apply_picked_directory(host, &callback_scope, callback_generation, &callback_server, &directory, now, tx);
         }),
     });
-    let server = host.active_server();
     let title = t!("rune.registry.addFolder.pickerTitle").to_owned();
     host.pick_folder(&server, title, token, tx);
 }

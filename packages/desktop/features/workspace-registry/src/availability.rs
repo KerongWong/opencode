@@ -69,6 +69,16 @@ impl AvailabilityState {
     pub fn in_flight_count(&self) -> usize { self.in_flight.len() }
     pub fn queued_count(&self) -> usize { self.queue.len() }
     pub fn row_forces_closed(&self, key: &str) -> bool { self.rows.get(key).is_some_and(RowAvailability::forces_closed) }
+    /// Settled availability for the add-open gate (DC-26); queued/in-flight rows are never settled.
+    pub fn row_settled(&self, key: &str) -> Option<bool> {
+        if self.in_flight.contains_key(key) || self.queue.iter().any(|(k, _)| k == key) { return None; }
+        match self.rows.get(key) {
+            None | Some(RowAvailability::Unprobed) | Some(RowAvailability::Probing { .. }) => None,
+            Some(RowAvailability::Available) => Some(true),
+            Some(RowAvailability::Unavailable) => Some(false),
+            Some(RowAvailability::Inconclusive { last, .. }) => Some(*last == KnownAvailability::Available),
+        }
+    }
     /// Internal pure helper for the fixture seed.
     pub(crate) fn seed_row(&mut self, key: String, row: RowAvailability) { self.rows.insert(key, row); }
     pub(crate) fn clear_rows(&mut self) { self.rows.clear(); }
@@ -240,6 +250,7 @@ impl Default for ScopeAvailability {
 
 impl ScopeAvailability {
     pub(crate) fn row_forces_closed(&self, key: &str) -> bool { self.machine.row_forces_closed(key) }
+    pub(crate) fn row_settled(&self, key: &str) -> Option<bool> { self.machine.row_settled(key) }
     fn mint_batch_epoch(&mut self) -> u64 {
         self.next_batch_epoch = self.next_batch_epoch.wrapping_add(1).max(1);
         self.next_batch_epoch
@@ -395,7 +406,6 @@ pub(crate) fn poll(host: &mut dyn WorkspaceRegistryHost, now: f64, tx: &mut Tx) 
                         if matches!(answer, ProbeAnswer::Inconclusive(ProbeFailKind::StaleLocation)) {
                             drop(availability_step(&mut sa.machine, AvailabilityEvent::Invalidate));
                             sa.cycle = ScopeCycle::Idle(RoundTarget::AllVisible);
-                            sa.armed_wake_due = None;
                             host_batches.push(ProbeBatch { control: ProbeControl::CancelQueued, items: Vec::new() });
                         } else if visible_key_set.contains(&key) {
                             fx.extend(availability_step(&mut sa.machine, AvailabilityEvent::Complete { tag, key, answer, now }));

@@ -26,6 +26,8 @@ const VARIANTS: &[(&str, usize)] = &[
     ("Scroll restore & retry", 7),
     ("Availability", 8),
     ("Waterline", 9),
+    ("Add auto-open", 10),
+    ("Orphan maintenance", 11),
 ];
 
 thread_local! {
@@ -183,6 +185,8 @@ const KEYS: &[Trigger] = &[
     Trigger::key('v', "Run scroll restore scenarios", |s, _| v11::advance(s)),
     Trigger::key('p', "Step availability observation", |s, _| v11::advance_availability(s)),
     Trigger::key('w', "Step waterline scenarios", |s, _| v11::advance_waterline(s)),
+    Trigger::key('i', "Step add-open scenarios", |s, _| v11::advance_add_open(s)),
+    Trigger::key('z', "Run orphan maintenance scenarios", |s, _| v11::advance_maintenance(s)),
 ];
 
 fn active_scope(s: &App) -> ServerScope {
@@ -339,13 +343,15 @@ fn reset(s: &mut App) {
             ],
             "expanded": { (alpha_key): true },
         }),
-        7 | 8 | 9 => v11::fixture_value(s),
+        7 | 8 | 9 | 10 | 11 => v11::fixture_value(s),
         _ => json!({ "version": "workspace-registry.v1", "entries": [], "scrollTop": 0 }),
     };
     let scope = active_scope(s);
     install(s, scope, &value);
     if *s.fixture_run.variant == 8 { v11::seed_fixture(s); }
     if *s.fixture_run.variant == 9 { v11::seed_fixture9(s); }
+    if *s.fixture_run.variant == 10 { v11::seed_fixture10(s); }
+    if *s.fixture_run.variant == 11 { v11::seed_fixture11(s); }
     if *s.fixture_run.variant == 6 {
         let root_created = opencode_feature_workspace_registry::session_event(
             s,
@@ -544,7 +550,7 @@ fn view(s: &App, p: &Pal) -> El {
                 .color(p.faint),
             );
     }
-    if *s.fixture_run.variant == 7 || *s.fixture_run.variant == 8 || *s.fixture_run.variant == 9 {
+    if *s.fixture_run.variant == 7 || *s.fixture_run.variant == 8 || *s.fixture_run.variant == 9 || *s.fixture_run.variant == 10 || *s.fixture_run.variant == 11 {
         root = root.child(v11::panel(s, p));
     }
     root.child(

@@ -158,6 +158,8 @@ pub fn sidebar<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
         content = content.child(add_folder_row::<H>(s, p));
     }
 
+    content = content.child(maintenance_row::<H>(s, p, &scope, generation));
+
     let scroll_inbox = Rc::clone(&s.registry().scroll_inbox);
     let scroll_scope = scope.clone();
     let scroll_generation = generation;
@@ -228,8 +230,7 @@ fn empty_state<H: WorkspaceRegistryHost + 'static>(_s: &H, p: &Pal) -> El {
         .child(add)
 }
 
-fn add_folder_row<H: WorkspaceRegistryHost + 'static>(s: &H, p: &Pal) -> El {
-    let _ = s;
+fn add_folder_row<H: WorkspaceRegistryHost + 'static>(_s: &H, p: &Pal) -> El {
     row()
         .key("registry-add-folder-row")
         .role("button")
@@ -621,4 +622,86 @@ pub(crate) fn take_drag_press<H: WorkspaceRegistryHost>(s: &mut H, key: &str) ->
     }
     let state = s.registry_mut();
     matches!(drag_step(&mut state.drag, DragEvent::Press { key }), DragEffect::Swallow)
+}
+
+fn maintenance_row<H: WorkspaceRegistryHost + 'static>(
+    s: &H,
+    p: &Pal,
+    scope: &ServerScope,
+    generation: u64,
+) -> El {
+    let ready = crate::maintenance::maintenance_ready(s, scope);
+    let count = if ready {
+        crate::maintenance::orphan_expanded_count(s, scope)
+    } else {
+        0
+    };
+    let disabled = !ready || count == 0;
+    let label = if ready && count > 0 {
+        opencode_i18n::plural!("rune.registry.maintenance.actionCount", count).to_owned()
+    } else {
+        t!("rune.registry.maintenance.action").to_owned()
+    };
+    let reason = if !ready {
+        t!("rune.registry.maintenance.loading").to_owned()
+    } else if count == 0 {
+        t!("rune.registry.maintenance.noOrphans").to_owned()
+    } else {
+        opencode_i18n::plural!("rune.registry.maintenance.count", count).to_owned()
+    };
+    let press_scope = scope.clone();
+    let press_generation = generation;
+    let mut row_el = row()
+        .key("registry-maintain-expanded")
+        .role("button")
+        .label(label.clone())
+        .help(reason.clone())
+        .append_control_description(reason)
+        .focusable(true)
+        .press_on_return()
+        .w_full()
+        .h(28.0)
+        .shrink_by(0.0)
+        .px(8.0)
+        .gap(8.0)
+        .center_y()
+        .radius(6.0)
+        .focus_inset(p)
+        .hover(p.hover)
+        .press(p.pressed)
+        .on_press(move |s: &mut H, tx: &mut Tx| {
+            if disabled {
+                return;
+            }
+            if !crate::maintenance::maintenance_ready(s, &press_scope) {
+                return;
+            }
+            if crate::maintenance::orphan_expanded_count(s, &press_scope) == 0 {
+                return;
+            }
+            crate::maintenance::open_maintenance_dialog(
+                s,
+                &press_scope,
+                press_generation,
+                Some("registry-maintain-expanded".to_owned()),
+                tx,
+            );
+            tx.instant();
+        })
+        .child(icon(&ic::RESET, 16.0).color(p.icon_muted).shrink_by(0.0))
+        .child(
+            text(label)
+                .font(opencode_ui::style::UI)
+                .color(p.muted)
+                .group_color(p.text)
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .dir(rune::Direction::Auto)
+                .truncate_fade(),
+        );
+    if disabled {
+        row_el = row_el.aria_disabled(true).opacity(0.6);
+    }
+    opencode_ui::widgets::not_allowed(row_el, disabled)
 }

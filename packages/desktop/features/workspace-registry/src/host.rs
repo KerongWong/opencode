@@ -82,6 +82,40 @@ pub struct RegistrySession {
 pub type ContextMenuPick =
     Box<dyn FnOnce(&mut dyn WorkspaceRegistryHost, Option<&str>, &mut Tx) + 'static>;
 
+/// Read-only intent baseline captured when a valid Add registers: identity and content hashes
+/// only, never prompt or draft text and no whole-tab-list revision.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AddOpenIntent {
+    pub route_tag: u8,
+    pub route_id: u64,
+    pub tab_uid: u64,
+    pub composer_text: u64,
+    pub draft_dir: u64,
+    pub draft_has_content: bool,
+}
+
+pub struct AddOpenFetchRequest {
+    pub attempt: u64,
+    pub server: ServerKey,
+    pub scope: ServerScope,
+    pub generation: u64,
+    pub dir_key: String,
+    pub query_directory: String,
+}
+
+pub struct AddOpenFetchCompletion {
+    pub attempt: u64,
+    pub scope: ServerScope,
+    pub generation: u64,
+    pub dir_key: String,
+    pub rows: FetchedRows,
+}
+
+pub enum FetchedRows {
+    Rows(Vec<RegistrySession>),
+    Failed,
+}
+
 pub trait WorkspaceRegistryHost: AppEnv + AppFeedback + AppOverlays + 'static {
     fn registry(&self) -> &State;
     fn registry_mut(&mut self) -> &mut State;
@@ -99,6 +133,12 @@ pub trait WorkspaceRegistryHost: AppEnv + AppFeedback + AppOverlays + 'static {
     fn run_probe_work(&self, _batch: ProbeBatch) {}
     /// Drains completed probe answers accumulated by the adapter probe pool.
     fn drain_probe_completions(&self) -> Vec<ProbeCompletion> { Vec::new() }
+    /// Requests one bounded read-only session-list fetch for a registered Add attempt.
+    fn request_add_open_fetch(&self, _request: AddOpenFetchRequest) {}
+    /// Drains completed session-list fetch results accumulated by the adapter bridge.
+    fn drain_add_open_fetches(&self) -> Vec<AddOpenFetchCompletion> { Vec::new() }
+    /// Read-only intent baseline of the current route/tab/composer/draft facts.
+    fn add_open_intent(&self) -> AddOpenIntent { AddOpenIntent::default() }
 
     fn storage_ready(&self) -> bool;
     fn storage_boot_readable(&self) -> bool {
@@ -111,8 +151,9 @@ pub trait WorkspaceRegistryHost: AppEnv + AppFeedback + AppOverlays + 'static {
     /// Completion enqueues `(token, Option<absolute directory>)` in `State::picked`.
     fn pick_folder(&mut self, server: &ServerKey, title: String, token: u64, tx: &mut Tx);
 
-    fn open_draft_in(&mut self, server: &ServerKey, directory: &str, tx: &mut Tx);
-    fn open_session(&mut self, server: &ServerKey, session_id: &str, tx: &mut Tx);
+    fn open_draft_in(&mut self, server: &ServerKey, directory: &str, tx: &mut Tx) -> bool;
+    fn open_session(&mut self, server: &ServerKey, session_id: &str, tx: &mut Tx) -> bool;
+    fn focus_composer(&mut self, _tx: &mut Tx) {}
     fn focus_open_tab(&mut self, tab_id: &str, tx: &mut Tx);
     fn open_tabs_snapshot(&self) -> Vec<OpenTabInfo>;
 

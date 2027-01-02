@@ -8,10 +8,11 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 
-use opencode_feature_workspace_registry::dialog::{remove_view, rename_view};
+use opencode_feature_workspace_registry::dialog::{maintenance_view, remove_view, rename_view};
 use opencode_feature_workspace_registry::{
-    ContextMenuPick, HostPlatform, OpenTabInfo, OpenTabKind, ProbeBatch, ProbeCompletion,
-    RegistrySession, RegistryStatusCandidates, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, SessionEvent,
+    AddOpenFetchCompletion, AddOpenFetchRequest, AddOpenIntent, ContextMenuPick, HostPlatform,
+    OpenTabInfo, OpenTabKind, ProbeBatch, ProbeCompletion, RegistrySession,
+    RegistryStatusCandidates, MAINTAIN_OVERLAY_ID, REMOVE_OVERLAY_ID, RENAME_OVERLAY_ID, SessionEvent,
     State as RegistryState, WorkspaceRegistryHost,
 };
 use opencode_kernel::{AppEnv, Feature, KernelBuilder, OverlayRegistration, Slot};
@@ -309,6 +310,25 @@ impl WorkspaceRegistryHost for App {
         probe::drain_done(self)
     }
 
+    fn request_add_open_fetch(&self, request: AddOpenFetchRequest) { probe::request_session_list(self, request); }
+    fn drain_add_open_fetches(&self) -> Vec<AddOpenFetchCompletion> { probe::drain_session_lists(self) }
+
+    fn add_open_intent(&self) -> AddOpenIntent {
+        let route_tag = match &*self.route {
+            crate::Route::Home => 0, crate::Route::Automations => 1,
+            crate::Route::Session { .. } => 2, crate::Route::Draft(_) => 3,
+        };
+        let route_id = match &*self.route {
+            crate::Route::Session { id, .. } | crate::Route::Draft(id) => intent_hash(id),
+            crate::Route::Home | crate::Route::Automations => 0,
+        };
+        let tab_uid = self.current_tab_str().map_or(0, intent_hash);
+        let composer_text = intent_hash(Tracked::untracked(&self.composer).text.as_str());
+        let draft_dir = intent_hash(self.draft_dir());
+        let draft_has_content = matches!(&*self.route, crate::Route::Draft(id) if self.draft_has_content(id));
+        AddOpenIntent { route_tag, route_id, tab_uid, composer_text, draft_dir, draft_has_content }
+    }
+
     fn storage_ready(&self) -> bool {
         crate::storage::is_ready()
     }
@@ -345,19 +365,30 @@ impl WorkspaceRegistryHost for App {
         );
     }
 
-    fn open_draft_in(&mut self, server: &ServerKey, directory: &str, tx: &mut Tx) {
+    fn open_draft_in(&mut self, server: &ServerKey, directory: &str, tx: &mut Tx) -> bool {
+        if crate::servers::runtime::active(self) != server || !registry_mode(self) {
+            return false;
+        }
+        let replaced = crate::location_missing::replaces_composer(self);
         <Self as crate::projects::ProjectsHost>::open_draft_in(self, server, directory, tx);
+        matches!(&*self.route, crate::Route::Draft(_)) && !replaced
     }
 
-    fn open_session(&mut self, server: &ServerKey, session_id: &str, tx: &mut Tx) {
+    fn open_session(&mut self, server: &ServerKey, session_id: &str, tx: &mut Tx) -> bool {
+        if crate::servers::runtime::active(self) != server {
+            return false;
+        }
         // Confirmed parity with official `SessionMenuHost::open_session`: same `with_server` +
         // `clear_home_search(false)` + `open` flow (tab open, preview upgrade, selected highlight
         // and official read-clear), without duplicating or mutating official session state.
         crate::servers::runtime::with_server(self, server, |s| {
             s.clear_home_search(false, tx);
             s.open(session_id, tx);
-        });
+        })
+        .is_some()
     }
+
+    fn focus_composer(&mut self, tx: &mut Tx) { let _ = self.focus_session_entry(true, tx.focus_visible(), tx); }
 
     fn focus_open_tab(&mut self, tab_id: &str, tx: &mut Tx) {
         App::select_tab(self, tab_id, tx);
@@ -433,33 +464,7 @@ impl WorkspaceRegistryHost for App {
         let marks = self.marks_snapshot();
         sessions
             .iter()
-            .map(|info| {
-                let root = self.root_of(info.id.as_str());
-                let (permission, form) = marks.family_requests(root);
-                let muted = crate::session_menu::preferences::muted(server, info.id.as_str());
-                let manual_unread =
-                    crate::session_menu::unread::manual(self, server, info.id.as_str());
-                let approval = permission.is_some();
-                let input = form.is_some();
-                let working = marks.family_busy(root)
-                    || marks.working_job(root).is_some()
-                    || self.run_expected(root);
-                let raw_failed = info.outcome_str() == Some("failed");
-                let raw_unread = info.unread() || manual_unread;
-                RegistrySession {
-                    id: info.id.to_string(),
-                    uid: crate::tabs::session_uid(server, info.id.as_str()),
-                    server: server.clone(),
-                    parent_id: info.parent.as_deref().map(str::to_owned),
-                    archived: info.is_archived(),
-                    directory: info.directory.to_string(),
-                    title: info.title.to_string(),
-                    activity: recent.time(info),
-                    status: RegistryStatusCandidates::project(
-                        raw_failed, approval, input, working, raw_unread, muted,
-                    ),
-                }
-            })
+            .map(|info| registry_session(self, server, info, &marks, &recent))
             .collect()
     }
 
@@ -485,6 +490,44 @@ impl WorkspaceRegistryHost for App {
         }
         crate::popup::dismiss(self, tx);
         true
+    }
+}
+
+fn intent_hash(value: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn registry_session(
+    app: &App,
+    server: &ServerKey,
+    info: &opencode_kit::model::SessionInfo,
+    marks: &crate::session::meta::status::MarksSnapshot<'_>,
+    recent: &crate::recent_page::Page,
+) -> RegistrySession {
+    let root = app.root_of(info.id.as_str());
+    let (permission, form) = marks.family_requests(root);
+    let muted = crate::session_menu::preferences::muted(server, info.id.as_str());
+    let manual_unread = crate::session_menu::unread::manual(app, server, info.id.as_str());
+    let approval = permission.is_some();
+    let input = form.is_some();
+    let working =
+        marks.family_busy(root) || marks.working_job(root).is_some() || app.run_expected(root);
+    let raw_failed = info.outcome_str() == Some("failed");
+    let raw_unread = info.unread() || manual_unread;
+    RegistrySession {
+        id: info.id.to_string(),
+        uid: crate::tabs::session_uid(server, info.id.as_str()),
+        server: server.clone(),
+        parent_id: info.parent.as_deref().map(str::to_owned),
+        archived: info.is_archived(),
+        directory: info.directory.to_string(),
+        title: info.title.to_string(),
+        activity: recent.time(info),
+        status: RegistryStatusCandidates::project(
+            raw_failed, approval, input, working, raw_unread, muted,
+        ),
     }
 }
 
@@ -569,6 +612,22 @@ impl Feature<App> for RegistryFeature {
                     remove_view(s, p, cx)
                 })
                 .above(RENAME_OVERLAY_ID)
+                .with_dismiss(|s, tx| opencode_feature_workspace_registry::cancel_dialog(s, tx)),
+        );
+        builder.register_overlay(
+            OverlayRegistration::<App>::new(MAINTAIN_OVERLAY_ID)
+                .with_is_open(|s| {
+                    registry_mode(s)
+                        && s.kernel
+                            .slots
+                            .get(&WORKSPACE_REGISTRY)
+                            .maintenance_dialog_open()
+                })
+                .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
+                    let p = &crate::palette::pal(s.dark(cx));
+                    maintenance_view(s, p, cx)
+                })
+                .above(REMOVE_OVERLAY_ID)
                 .with_dismiss(|s, tx| opencode_feature_workspace_registry::cancel_dialog(s, tx)),
         );
         builder.add_setup("workspace_registry.prepare", |s, _waker| {

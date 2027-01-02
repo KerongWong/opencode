@@ -62,6 +62,9 @@ pub(crate) struct SessionStore {
     pub(crate) row_index: BTreeMap<String, IndexEntry>,
     /// Bounded deleted-ID tombstones recorded before scheduling a refresh (`id -> epoch`).
     pub(crate) tombstones: BTreeMap<String, u64>,
+    /// Bounded moved-session directory overrides (`id -> directory_key`) for rejecting stale
+    /// fetched snapshots while an add-open attempt awaits completion.
+    pub(crate) moved: BTreeMap<String, IndexEntry>,
     /// Coalesced pending dirty rows for the current frame/batch.
     pub(crate) dirty: BTreeSet<String>,
     pub(crate) epoch: u64,
@@ -80,6 +83,7 @@ impl Default for SessionStore {
             entries: BTreeMap::new(),
             row_index: BTreeMap::new(),
             tombstones: BTreeMap::new(),
+            moved: BTreeMap::new(),
             dirty: BTreeSet::new(),
             epoch: 1,
             rows_generation: 1,
@@ -97,6 +101,7 @@ impl SessionStore {
             && self.entries.is_empty()
             && self.row_index.is_empty()
             && self.tombstones.is_empty()
+            && self.moved.is_empty()
             && self.dirty.is_empty()
             && self.reload == ReloadState::Idle
     }
@@ -106,6 +111,7 @@ impl SessionStore {
         self.entries.clear();
         self.row_index.clear();
         self.tombstones.clear();
+        self.moved.clear();
         self.dirty.clear();
         self.dir_lru.clear();
         self.epoch = self.epoch.wrapping_add(1).max(1);
@@ -145,8 +151,54 @@ impl SessionStore {
         }
     }
 
+    /// Readiness guard: only a `Loaded` row on the matching server with no pending reload.
+    pub(crate) fn loaded_rows(&self, server: &ServerKey, key: &str) -> Option<Rc<[RegistrySession]>> {
+        if self.server.as_ref() != Some(server) || self.reload != ReloadState::Idle {
+            return None;
+        }
+        let load = self.entries.get(key)?;
+        match load {
+            RowLoad::Loaded { rows, .. } => Some(Rc::clone(rows)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn dir_for_session(&self, id: &str) -> Option<String> {
         self.row_index.get(id).map(|entry| entry.dir.clone())
+    }
+
+    pub(crate) fn moved_dir(&self, id: &str) -> Option<String> {
+        self.moved.get(id).map(|entry| entry.dir.clone())
+    }
+
+    pub(crate) fn record_moved(&mut self, id: &str, key: &str) {
+        if id.is_empty() {
+            return;
+        }
+        let seq = self.next_lru_seq();
+        self.moved.insert(
+            id.to_owned(),
+            IndexEntry {
+                dir: key.to_owned(),
+                seq,
+            },
+        );
+        while self.moved.len() > MAX_TOMBSTONES {
+            let Some(oldest) = self
+                .moved
+                .iter()
+                .min_by(|(left_id, left), (right_id, right)| {
+                    left.seq
+                        .cmp(&right.seq)
+                        .then_with(|| left_id.cmp(right_id))
+                })
+                .map(|(id, _)| id.clone())
+            else {
+                break;
+            };
+            self.moved.remove(&oldest);
+        }
+        self.shrink_caches_after_bulk_change();
     }
 
     pub(crate) fn touch_row_index(&mut self, id: &str) {
@@ -396,6 +448,7 @@ impl SessionStore {
 
     pub(crate) fn apply_created(&mut self, id: &str, key: &str) {
         self.tombstones.remove(id);
+        self.moved.remove(id);
         self.index_session(id, key);
         self.dirty.insert(key.to_owned());
     }
@@ -404,6 +457,7 @@ impl SessionStore {
         self.epoch = self.epoch.wrapping_add(1).max(1);
         self.tombstones.insert(id.to_owned(), self.epoch);
         self.trim_tombstones();
+        self.moved.remove(id);
         self.row_index.remove(id);
         self.remove_from_rows(key, id);
         self.dirty.insert(key.to_owned());
@@ -425,6 +479,9 @@ impl SessionStore {
         }
         if self.tombstones.is_empty() {
             self.tombstones = BTreeMap::new();
+        }
+        if self.moved.is_empty() {
+            self.moved = BTreeMap::new();
         }
         if self.dirty.is_empty() {
             self.dirty = BTreeSet::new();

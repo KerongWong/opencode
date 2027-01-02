@@ -55,6 +55,58 @@ impl WorkspaceEntry {
     }
 }
 
+/// Protection keys from the raw persisted JSON: every `WorkspaceEntry::from_json`-valid record
+/// normalized to its platform key, collected BEFORE any `registrable` filter (DC-20 Definition A).
+pub fn raw_protected_keys(value: &Value, platform: HostPlatform) -> BTreeSet<String> {
+    value
+        .get("entries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(WorkspaceEntry::from_json)
+        .map(|entry| directory_key(&entry.directory, platform))
+        .filter(|key| !key.is_empty())
+        .collect()
+}
+
+/// Count of structurally valid raw entries that are foreign to `platform`: either unregistrable
+/// on `platform` while registrable on another `HostPlatform` variant, or a Win32-normalized UNC
+/// spelling (`//server/share`) that POSIX `registrable` accepts but POSIX normalization would
+/// rewrite into a form Win32 drops. Garbage rejected on every platform
+/// (relative/empty/whitespace/device/pseudo-UNC) is excluded.
+pub fn platform_mismatch_entries(value: &Value, platform: HostPlatform) -> usize {
+    value
+        .get("entries")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(WorkspaceEntry::from_json)
+        .filter(|entry| platform_mismatch(&entry.directory, platform))
+        .count()
+}
+
+fn platform_mismatch(directory: &str, platform: HostPlatform) -> bool {
+    if !registrable(directory, platform) {
+        return other_platforms(platform)
+            .into_iter()
+            .any(|other| registrable(directory, other));
+    }
+    // Win32 `to_json` stores UNC paths as `//server/share`. POSIX `registrable`
+    // accepts any leading `/`, and `normalize_posix` rewrites it to
+    // `/server/share`, which Win32 then drops — treat as a cross-platform entry.
+    platform != HostPlatform::Win32
+        && directory.starts_with("//")
+        && registrable(directory, HostPlatform::Win32)
+}
+
+fn other_platforms(platform: HostPlatform) -> [HostPlatform; 2] {
+    match platform {
+        HostPlatform::Win32 => [HostPlatform::Darwin, HostPlatform::Linux],
+        HostPlatform::Darwin => [HostPlatform::Win32, HostPlatform::Linux],
+        HostPlatform::Linux => [HostPlatform::Win32, HostPlatform::Darwin],
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RegisterResult {
     /// The existing, restored, or newly registered entry. Rejected input returns `None`.
@@ -70,8 +122,6 @@ pub struct WorkspaceRegistry {
     scroll_top: f64,
     /// Row fold state by `directory_key`; only `true` means expanded.
     expanded: BTreeMap<String, bool>,
-    /// Version marker decoded from, or written into, the persisted document.
-    version: String,
 }
 
 impl Default for WorkspaceRegistry {
@@ -80,7 +130,6 @@ impl Default for WorkspaceRegistry {
             entries: Vec::new(),
             scroll_top: 0.0,
             expanded: BTreeMap::new(),
-            version: DOCUMENT_VERSION.to_owned(),
         }
     }
 }
@@ -144,16 +193,10 @@ impl WorkspaceRegistry {
                 (key, true)
             })
             .collect();
-        let version = value
-            .get("version")
-            .and_then(Value::as_str)
-            .filter(|v| !v.is_empty())
-            .map_or_else(|| DOCUMENT_VERSION.to_owned(), str::to_owned);
         Self {
             entries,
             scroll_top,
             expanded,
-            version,
         }
     }
 
@@ -164,18 +207,6 @@ impl WorkspaceRegistry {
             "scrollTop": self.scroll_top,
             "expanded": self.expanded.iter().filter(|(_, expanded)| **expanded).collect::<BTreeMap<_, _>>(),
         })
-    }
-
-    /// Copy of this document with a different persisted scroll offset, used for scroll-only
-    /// write-behind without rebuilding the reactive view state.
-    pub fn with_scroll_top(&self, scroll_top: f64) -> Self {
-        let mut next = self.clone();
-        next.scroll_top = sanitize_scroll(scroll_top);
-        next
-    }
-
-    pub fn version(&self) -> &str {
-        &self.version
     }
 
     pub fn entries(&self) -> &[WorkspaceEntry] {
@@ -395,11 +426,33 @@ impl WorkspaceRegistry {
         self.expanded.remove(key).is_some()
     }
 
+    /// Number of `expanded` keys that no `protected` key covers (empty keys are always orphan).
+    pub fn orphan_expanded_count(&self, protected: &BTreeSet<String>) -> usize {
+        self.expanded
+            .keys()
+            .filter(|key| is_orphan_key(key, protected))
+            .count()
+    }
+
+    /// Removes orphan `expanded` keys only, leaving `entries`, `scroll_top` and every other field
+    /// untouched; returns how many keys were removed.
+    pub fn remove_orphan_expanded_keys(&mut self, protected: &BTreeSet<String>) -> usize {
+        let before = self.expanded.len();
+        self.expanded.retain(|key, _| !is_orphan_key(key, protected));
+        before - self.expanded.len()
+    }
+
     fn find(&self, key: &str, platform: HostPlatform) -> Option<usize> {
         self.entries
             .iter()
             .position(|entry| directory_key(&entry.directory, platform) == key)
     }
+}
+
+/// Single orphan predicate shared by count and removal: empty keys and keys with no matching
+/// protected record are orphans.
+fn is_orphan_key(key: &str, protected: &BTreeSet<String>) -> bool {
+    key.is_empty() || !protected.contains(key)
 }
 
 fn sanitize_scroll(value: f64) -> f64 {

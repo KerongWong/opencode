@@ -12,14 +12,6 @@ use crate::path::{HostPlatform, directory_key};
 
 pub const SESSION_LIMIT: usize = 50;
 
-/// Feature-owned UI-03 per-row filter: active server, root (`parent_id == None`), not archived.
-pub fn is_visible_row(row: &RegistrySession, active_server: &ServerKey, platform: HostPlatform) -> bool {
-    row.server == *active_server
-        && row.parent_id.is_none()
-        && !row.archived
-        && !directory_key(&row.directory, platform).is_empty()
-}
-
 /// Groups the host's read-only session projection by the visible workspace keys. Only root,
 /// non-archived rows on `active_server` whose normalized directory exactly matches a visible
 /// workspace reach the grouped slices; rows are sorted by `activity` desc then `id` asc and
